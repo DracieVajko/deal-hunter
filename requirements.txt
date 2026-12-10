@@ -10,6 +10,11 @@ pyyaml
 aiohttp
 python-dotenv>=1.2.4
 
+# Security floors for transitive dependencies (OSV-Scanner, 2026-12):
+# certifi bundled compromised emSign roots; idna bypassed the CVE-2024-3651 fix.
+certifi>=2026.10.18
+idna>=3.15
+
 # Testing dependencies
 pytest>=8.0.0
 pytest-cov>=5.0.0

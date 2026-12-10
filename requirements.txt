@@ -3,7 +3,7 @@
 
 # Core dependencies
 playwright>=1.64.1
-pydantic>=2.14.2
+pydantic>=2.14.4
 typer>=0.27.3
 requests>=2.34.2
 pyyaml

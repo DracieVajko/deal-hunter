@@ -13,7 +13,7 @@ dependencies = [
     "requests>=2.34.2",
     "pyyaml",
     "aiohttp",
-    "python-dotenv>=1.0.0",
+    "python-dotenv>=1.2.4",
 ]
 
 [project.optional-dependencies]

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO runs (id, prompt, condition, category, started_at, status) VALUES (?, ?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 6
+    },
+    "nullable": []
+  },
+  "hash": "21a70b25c49662c549593fdaff713ffcb2166fc3d27aaa17e330d3f70e896eb8"
+}

@@ -1,0 +1,18 @@
+[package]
+name = "deal-hunter-plugin"
+version = { workspace = true }
+edition = { workspace = true }
+description = "Deal Hunter Cindy Plugin"
+license = { workspace = true }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+deal-hunter-core = { path = "../deal-hunter-core" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+libc = "0.2"

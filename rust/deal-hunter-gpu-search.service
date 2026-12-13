@@ -1,0 +1,20 @@
+[Unit]
+Description=Deal Hunter GPU Search (Twice Daily)
+After=network.target
+Wants=network.target
+
+[Service]
+Type=oneshot
+User=dealhunter
+WorkingDirectory=/opt/deal-hunter
+ExecStart=/opt/deal-hunter/run_gpu_search.sh /opt/deal-hunter/gpu_search_config.yaml
+StandardOutput=journal
+StandardError=journal
+# Limit resources
+MemoryMax=2G
+CPUQuota=200%
+# Timeout for the search (30 minutes max)
+TimeoutSec=1800
+
+[Install]
+WantedBy=multi-user.target

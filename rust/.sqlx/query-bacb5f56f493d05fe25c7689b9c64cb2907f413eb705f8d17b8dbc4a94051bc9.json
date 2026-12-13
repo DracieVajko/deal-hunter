@@ -1,0 +1,158 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT * FROM deals WHERE id = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "url",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "title",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "description",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "price",
+        "ordinal": 4,
+        "type_info": "Text"
+      },
+      {
+        "name": "currency",
+        "ordinal": 5,
+        "type_info": "Text"
+      },
+      {
+        "name": "price_eur",
+        "ordinal": 6,
+        "type_info": "Text"
+      },
+      {
+        "name": "shipping_cost_eur",
+        "ordinal": 7,
+        "type_info": "Text"
+      },
+      {
+        "name": "shipping_type",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "condition",
+        "ordinal": 9,
+        "type_info": "Integer"
+      },
+      {
+        "name": "category",
+        "ordinal": 10,
+        "type_info": "Integer"
+      },
+      {
+        "name": "seller_type",
+        "ordinal": 11,
+        "type_info": "Integer"
+      },
+      {
+        "name": "location",
+        "ordinal": 12,
+        "type_info": "Text"
+      },
+      {
+        "name": "site_name",
+        "ordinal": 13,
+        "type_info": "Text"
+      },
+      {
+        "name": "site_url",
+        "ordinal": 14,
+        "type_info": "Text"
+      },
+      {
+        "name": "images",
+        "ordinal": 15,
+        "type_info": "Text"
+      },
+      {
+        "name": "metadata",
+        "ordinal": 16,
+        "type_info": "Text"
+      },
+      {
+        "name": "found_at",
+        "ordinal": 17,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "expires_at",
+        "ordinal": 18,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "relevance_score",
+        "ordinal": 19,
+        "type_info": "Float"
+      },
+      {
+        "name": "vram_gb",
+        "ordinal": 20,
+        "type_info": "Integer"
+      },
+      {
+        "name": "tdp_watts",
+        "ordinal": 21,
+        "type_info": "Integer"
+      },
+      {
+        "name": "video_outputs",
+        "ordinal": 22,
+        "type_info": "Text"
+      },
+      {
+        "name": "run_id",
+        "ordinal": 23,
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "bacb5f56f493d05fe25c7689b9c64cb2907f413eb705f8d17b8dbc4a94051bc9"
+}

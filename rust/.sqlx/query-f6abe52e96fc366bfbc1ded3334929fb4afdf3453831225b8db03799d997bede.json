@@ -1,0 +1,74 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT * FROM scheduled_jobs WHERE enabled = 1 AND next_run <= ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Text"
+      },
+      {
+        "name": "prompt",
+        "ordinal": 1,
+        "type_info": "Text"
+      },
+      {
+        "name": "filters",
+        "ordinal": 2,
+        "type_info": "Text"
+      },
+      {
+        "name": "schedule",
+        "ordinal": 3,
+        "type_info": "Text"
+      },
+      {
+        "name": "enabled",
+        "ordinal": 4,
+        "type_info": "Bool"
+      },
+      {
+        "name": "next_run",
+        "ordinal": 5,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "last_run",
+        "ordinal": 6,
+        "type_info": "Datetime"
+      },
+      {
+        "name": "run_count",
+        "ordinal": 7,
+        "type_info": "Integer"
+      },
+      {
+        "name": "max_runs",
+        "ordinal": 8,
+        "type_info": "Integer"
+      },
+      {
+        "name": "priority",
+        "ordinal": 9,
+        "type_info": "Integer"
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "f6abe52e96fc366bfbc1ded3334929fb4afdf3453831225b8db03799d997bede"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "\n            INSERT OR REPLACE INTO scheduled_jobs (id, prompt, filters, schedule, enabled, next_run, last_run, run_count, max_runs, priority)\n            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 10
+    },
+    "nullable": []
+  },
+  "hash": "de0dda6450f723d79e78804ac641bb11f9a15afd4b9563bf210310d57e360179"
+}

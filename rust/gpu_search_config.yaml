@@ -1,0 +1,111 @@
+# GPU Search Configuration - Runs twice daily
+# 
+# This configuration searches for GPUs with:
+# - At least 8GB VRAM (prefer 10GB+)
+# - Price 100-150 EUR ideal, max 250 EUR (including shipping)
+# - TDP around 80W (RTX 3060 6GB mobile equivalent), max 100W
+# - Must have video outputs for gaming
+# - Checks: Facebook Marketplace, aukro.sk, bazos.sk, bazos.cz, eBay.de
+# - Uses vision model for image analysis
+
+schedule:
+  # Run twice daily at 08:00 and 20:00
+  - name: "gpu-morning-search"
+    prompt: "GPU graphics card 8GB+ VRAM under 250 EUR for AI and gaming with video outputs"
+    condition: "used"
+    category: "electronics"
+    trigger: "daily"
+    trigger_value: "08:00"
+    priority: "high"
+    enabled: true
+
+  - name: "gpu-evening-search"
+    prompt: "GPU graphics card 8GB+ VRAM under 250 EUR for AI and gaming with video outputs"
+    condition: "used"
+    category: "electronics"
+    trigger: "daily"
+    trigger_value: "20:00"
+    priority: "high"
+    enabled: true
+
+# Search filters for GPU hunting
+search_filters:
+  min_vram_gb: 8
+  max_price_eur: 250
+  max_tdp_watts: 100
+  min_tdp_watts: 50
+  require_video_output: true
+  preferred_brands:
+    - "NVIDIA"
+    - "RTX"
+    - "GTX"
+  sites:
+    - "bazos"
+    - "bazos_cz"
+    - "aukro"
+    - "ebay"
+    - "facebook"
+  country: "EU"
+
+# GPU models of interest (in order of preference)
+gpu_preferences:
+  - model: "RTX 3060 12GB"
+    min_vram: 12
+    max_price: 250
+    max_tdp: 100
+  - model: "RTX 3060 8GB"
+    min_vram: 8
+    max_price: 220
+    max_tdp: 100
+  - model: "RTX 2070 Super"
+    min_vram: 8
+    max_price: 200
+    max_tdp: 100
+  - model: "RTX 2060 Super"
+    min_vram: 8
+    max_price: 180
+    max_tdp: 100
+  - model: "RTX 3050 8GB"
+    min_vram: 8
+    max_price: 150
+    max_tdp: 80
+  - model: "RX 6700 XT"
+    min_vram: 12
+    max_price: 250
+    max_tdp: 100
+  - model: "RX 6600 XT"
+    min_vram: 8
+    max_price: 180
+    max_tdp: 100
+  - model: "RX 6600"
+    min_vram: 8
+    max_price: 150
+    max_tdp: 80
+  - model: "GTX 1660 Super"
+    min_vram: 6
+    max_price: 120
+    max_tdp: 80
+    note: "Below 8GB VRAM but included as fallback"
+
+# Vision model settings
+vision:
+  enabled: true
+  model: "gpt-4-vision-preview"
+  analyze_images: true
+  extract_specs: true
+  max_tokens: 4096
+  temperature: 0.1
+
+# Notification settings
+notifications:
+  console: true
+  webhook: null
+  email: null
+  discord: null
+  threshold_price_drop_pct: 10
+
+# Storage
+storage:
+  db_path: "./data/deals.db"
+  backup_dir: "./data/backup"
+  max_backups: 5

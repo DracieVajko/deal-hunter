@@ -54,7 +54,10 @@ pub unsafe extern "C" fn deal_hunter_plugin_init(context_json: *const u8, contex
     let context_slice = std::slice::from_raw_parts(context_json, context_len);
     let context: PluginContext = match serde_json::from_slice(context_slice) {
         Ok(ctx) => ctx,
-        Err(_) => return -1,
+        Err(e) => {
+            eprintln!("deal_hunter_plugin_init: invalid context JSON: {}", e);
+            return -1;
+        }
     };
 
     runtime().block_on(async {
@@ -63,7 +66,10 @@ pub unsafe extern "C" fn deal_hunter_plugin_init(context_json: *const u8, contex
                 *plugin_slot().lock().await = Some(Arc::new(plugin));
                 0
             }
-            Err(_) => -1,
+            Err(e) => {
+                eprintln!("deal_hunter_plugin_init: {}", e);
+                -1
+            }
         }
     })
 }

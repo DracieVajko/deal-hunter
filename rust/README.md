@@ -5,6 +5,16 @@ want in plain language and it configures the search itself, fetches real
 listings, filters and ranks them, and shows the results inline (CLI, MCP tool or
 Cindy plugin) as well as in a saved report.
 
+There are two ways to use it:
+
+1. **Standalone app** - the `deal-hunter` CLI (Windows, macOS, Linux) with the
+   desktop automation layer: run searches yourself, schedule them, inspect
+   history, alerts and watchlists. No AI host required.
+2. **Integrations** - the same engine exposed as a **Cindy plugin**
+   (`deal_hunter_plugin.dll`) and an **MCP server** (`deal-hunter mcp`), so AI
+   assistants and Cindy can search on your behalf. Pass only a prompt and the
+   AI inside Deal Hunter derives the filters itself.
+
 The project also ships as:
 
 - **CLI** - `deal-hunter` for interactive and scripted searches

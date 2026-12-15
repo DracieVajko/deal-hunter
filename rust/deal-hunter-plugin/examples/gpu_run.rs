@@ -1,4 +1,7 @@
-//! Drive the plugin's exported C ABI directly: init -> get_tools -> deals_search (GPU) -> free -> shutdown.
+//! Drive the plugin's exported C ABI directly with a single prompt:
+//! init -> get_tools -> deals_search (AI configures everything) -> free -> shutdown.
+//!
+//! Usage: cargo run --release -p deal-hunter-plugin --example gpu_run -- "RTX 3060 12GB under 250 EUR"
 
 fn take_buffer(ptr: *mut u8, len: usize) -> Vec<u8> {
     unsafe {
@@ -9,6 +12,8 @@ fn take_buffer(ptr: *mut u8, len: usize) -> Vec<u8> {
 }
 
 fn main() {
+    let prompt = std::env::args().nth(1).unwrap_or_else(|| "RTX 3060 12GB under 250 EUR".to_string());
+
     let context = serde_json::json!({
         "plugin_id": "deal-hunter",
         "engine_dir": null,
@@ -36,21 +41,13 @@ fn main() {
         .iter()
         .filter_map(|t| t["name"].as_str())
         .collect();
-    println!("get_tools rc = {} -> {} tools: {}", rc, names.len(), names.join(", "));
+    println!("get_tools rc = {} -> {} tools", rc, names.len());
 
+    // Only the prompt: the plugin derives category, condition, price, specs, sites and query.
     let call = serde_json::json!({
         "call_id": "demo-gpu-1",
         "tool": "deals_search",
-        "args": {
-            "prompt": "rtx 3060",
-            "category": "electronics",
-            "max_price": 300,
-            "min_vram_gb": 8,
-            "max_tdp_watts": 250,
-            "min_tdp_watts": 0,
-            "require_video_output": false,
-            "sites": ["bazos"]
-        }
+        "args": { "prompt": prompt }
     })
     .to_string();
 

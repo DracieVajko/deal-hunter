@@ -13,6 +13,7 @@ pub mod scheduler;
 pub mod mcp;
 pub mod plugin;
 pub mod vision;
+pub mod ai_search;
 pub mod error;
 
 // Re-export error types
@@ -47,8 +48,8 @@ pub use search::{SearchEngine, SearchService};
 pub use adapters::{AdapterRegistry};
 
 // Re-export browser
-pub use browser::{BrowserManager, BrowserConfig, BrowserBackend, BrowserFactory,
-    DesktopCapability, DesktopToolType, DesktopTool, DesktopSession, DesktopElement, DesktopCookie};
+pub use browser::{BrowserManager, BrowserConfig, BrowserBackend,
+    DesktopCapability, DesktopToolType, DesktopTool, DesktopSession};
 
 // Re-export scheduler
 pub use scheduler::{SchedulerService, ScheduleInstaller};
@@ -61,6 +62,9 @@ pub use plugin::{CindyPlugin, PluginContext, PluginSettings, PluginToolCall, Plu
 
 // Re-export vision
 pub use vision::{VisionAnalyzer, VisionConfig, VisionFactory, GpuSpecs, OpenAIVisionAnalyzer, LocalVisionAnalyzer};
+
+// Re-export AI search
+pub use ai_search::{AiSearchConfig, AiConfigExtractor, run_ai_search, SpecType, SearchStrategy, SpecFilter, PriceRange};
 
 #[cfg(test)]
 mod tests {

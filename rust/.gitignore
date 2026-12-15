@@ -1,2 +1,5 @@
-rust/target/
-rust/Cargo.lock
+target/
+Cargo.lock
+reports/
+data/
+browser_profile/

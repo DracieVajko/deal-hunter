@@ -31,6 +31,12 @@ impl AdapterRegistry {
 }
 
 /// Base adapter with common functionality
+
+/// Join a base URL and a path with exactly one slash between them.
+fn join_url(base: &str, path: &str) -> String {
+    format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+}
+
 pub struct BaseAdapter {
     site_config: SiteConfig,
     browser_manager: Arc<BrowserManager>,
@@ -66,10 +72,29 @@ impl BaseAdapter {
     }
 
     fn extract_price(&self, text: &str) -> Option<Decimal> {
-        // Extract price from text like "150 €", "150 EUR", "$150", "150,00 €"
-        let re = Regex::new(r"([\d\s]+[.,]\d{2}|\d+)").ok()?;
-        let cleaned = text.replace(&[' ', '\u{00A0}', '\u{202F}'][..], "").replace(',', ".");
-        re.find(&cleaned)?.as_str().parse().ok()
+        // Extract price from text like "150 €", "7 990 Kč", "1.299,00 €", "150,00 €"
+        let mut t = text.replace([' ', '\u{00A0}', '\u{202F}'], "");
+        t.retain(|c| c.is_ascii_digit() || c == ',' || c == '.');
+        if t.is_empty() {
+            return None;
+        }
+        if t.contains(',') && t.contains('.') {
+            if t.rfind(',') > t.rfind('.') {
+                t = t.replace('.', "").replace(',', ".");
+            } else {
+                t = t.replace(',', "");
+            }
+        } else if t.contains(',') {
+            let decimals = t.rsplit(',').next().map(|p| p.len()).unwrap_or(0);
+            if decimals <= 2 && decimals > 0 {
+                t = t.replace(',', ".");
+            } else {
+                t = t.replace(',', "");
+            }
+        } else if t.matches('.').count() > 1 {
+            t = t.replace('.', "");
+        }
+        t.parse().ok()
     }
 
     fn extract_eur_price(&self, text: &str, currency: &str) -> Decimal {
@@ -129,8 +154,21 @@ impl BaseAdapter {
             return None;
         }
 
-        let price_text = element.select(&self.price_selector).next()?.text().collect::<String>();
+        let price_text = element.select(&self.price_selector).next()
+            .map(|e| e.text().collect::<String>())
+            .unwrap_or_default();
+        // Skip listings without a numeric price ("Dohodou" / "V texte"): price can't be compared.
+        if !price_text.chars().any(|c| c.is_ascii_digit()) {
+            return None;
+        }
         let price_eur = self.extract_eur_price(&price_text, &self.site_config.currency);
+
+        let location = self.site_config.selectors.as_ref()
+            .and_then(|s| s.location.as_ref())
+            .and_then(|sel| scraper::Selector::parse(sel).ok())
+            .and_then(|sel| element.select(&sel).next())
+            .map(|el| el.text().collect::<String>().trim().to_string())
+            .filter(|s| !s.is_empty());
 
         let url_element = element.select(&self.url_selector).next()?;
         let href = url_element.value().attr("href")?;
@@ -164,7 +202,7 @@ impl BaseAdapter {
             condition: self.site_config.conditions.first().copied().unwrap_or(Condition::Any),
             category: self.site_config.categories.first().copied().unwrap_or(Category::Any),
             seller_type: None,
-            location: None,
+            location,
             site_name: self.site_config.name.clone(),
             site_url: self.site_config.base_url.clone(),
             images: image.into_iter().collect(),
@@ -189,14 +227,14 @@ impl BazosAdapter {
         let mut config = site_config.clone();
         if config.selectors.is_none() {
             config.selectors = Some(crate::models::SiteSelectors {
-                listing_container: ".inzerat, .inzeraty .inzerat, table.inzeraty tr".to_string(),
-                title: ".nadpis, h2 a, .inzerat a".to_string(),
-                price: ".cena, .price".to_string(),
-                url: "a".to_string(),
+                listing_container: ".inzeraty.inzeratyflex".to_string(),
+                title: "h2.nadpis a".to_string(),
+                price: ".inzeratycena".to_string(),
+                url: "h2.nadpis a".to_string(),
                 image: Some(".obrazek img, img".to_string()),
                 condition: None,
-                location: Some(".lokace, .mesto".to_string()),
-                next_page: Some(".strankovani a:last-child, a:contains('Další')".to_string()),
+                location: Some(".inzeratylok".to_string()),
+                next_page: Some(".strankovani a:last-child".to_string()),
             });
         }
         Self { base: BaseAdapter::new(config, browser_manager) }
@@ -223,8 +261,8 @@ impl MarketplaceAdapter for BazosAdapter {
         
         for page in 1..=max_pages {
             let search_url = format!(
-                "{}search.php?hledat={}&rubrika={}&cenaod={}&cenado={}&kitx={}",
-                self.base.site_config.base_url,
+                "{}?hledat={}&rubrika={}&cenaod={}&cenado={}&kitx={}",
+                join_url(&self.base.site_config.base_url, "search.php"),
                 urlencoding::encode(query),
                 filters.category.map(|c| c.as_str()).unwrap_or(""),
                 filters.min_price.map(|p| p.to_string()).unwrap_or_default(),
@@ -355,8 +393,8 @@ impl MarketplaceAdapter for AukroAdapter {
         
         for page in 1..=max_pages {
             let search_url = format!(
-                "{}search?query={}&page={}",
-                self.base.site_config.base_url,
+                "{}?query={}&page={}",
+                join_url(&self.base.site_config.base_url, "search"),
                 urlencoding::encode(query),
                 page
             );
@@ -476,8 +514,8 @@ impl MarketplaceAdapter for EbayAdapter {
         
         for page in 1..=max_pages {
             let search_url = format!(
-                "{}sch/i.html?_nkw={}&_pgn={}&_sop={}",
-                self.base.site_config.base_url,
+                "{}?_nkw={}&_pgn={}&_sop={}",
+                join_url(&self.base.site_config.base_url, "sch/i.html"),
                 urlencoding::encode(query),
                 page,
                 match filters.sort {
@@ -589,11 +627,11 @@ impl FacebookAdapter {
             config.selectors = Some(crate::models::SiteSelectors {
                 listing_container: "[role='feed'] > div, .x1y332i5, [data-pagelet='MarketplaceFeed'] div".to_string(),
                 title: "span[dir='auto'], .x1lliihq".to_string(),
-                price: "span[dir='auto']:contains('€'), .x193iq5w".to_string(),
+                price: ".x193iq5w".to_string(),
                 url: "a[href*='/marketplace/item/']".to_string(),
                 image: Some("img[src*='scontent'], img".to_string()),
                 condition: None,
-                location: Some(".x1lliihq:contains('km'), span[dir='auto']:contains('km')".to_string()),
+                location: Some(".x1lliihq, span[dir='auto']".to_string()),
                 next_page: None, // Infinite scroll
             });
         }
@@ -619,8 +657,8 @@ impl MarketplaceAdapter for FacebookAdapter {
         max_results: usize,
     ) -> Result<Vec<Deal>> {
         let search_url = format!(
-            "{}marketplace/search/?query={}",
-            self.base.site_config.base_url,
+            "{}?query={}",
+            join_url(&self.base.site_config.base_url, "search"),
             urlencoding::encode(query)
         );
 
@@ -745,8 +783,8 @@ impl MarketplaceAdapter for AlzaAdapter {
         
         for page in 1..=max_pages {
             let search_url = format!(
-                "{}search.htm?exps={}&page={}",
-                self.base.site_config.base_url,
+                "{}?exps={}&page={}",
+                join_url(&self.base.site_config.base_url, "search.htm"),
                 urlencoding::encode(query),
                 page
             );
@@ -862,8 +900,8 @@ impl MarketplaceAdapter for AmazonAdapter {
         
         for page in 1..=max_pages {
             let search_url = format!(
-                "{}s?k={}&page={}",
-                self.base.site_config.base_url,
+                "{}?k={}&page={}",
+                join_url(&self.base.site_config.base_url, "s"),
                 urlencoding::encode(query),
                 page
             );
@@ -973,9 +1011,9 @@ impl MarketplaceAdapter for GenericAdapter {
         max_results: usize,
     ) -> Result<Vec<Deal>> {
         let search_url = if let Some(path) = &self.base.site_config.search_path {
-            format!("{}{}?q={}", self.base.site_config.base_url, path, urlencoding::encode(query))
+            format!("{}?q={}", join_url(&self.base.site_config.base_url, path), urlencoding::encode(query))
         } else {
-            format!("{}?q={}", self.base.site_config.base_url, urlencoding::encode(query))
+            format!("{}?q={}", join_url(&self.base.site_config.base_url, ""), urlencoding::encode(query))
         };
 
         browser.goto(&search_url).await?;

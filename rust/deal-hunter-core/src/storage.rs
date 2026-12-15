@@ -64,13 +64,36 @@ impl StorageManager {
 
         sqlx::query(
             r#"
-            INSERT OR REPLACE INTO deals (
+            INSERT INTO deals (
                 id, url, title, description, price, currency, price_eur,
                 shipping_cost_eur, shipping_type, condition, category,
                 seller_type, location, site_name, site_url, images,
                 metadata, found_at, expires_at, relevance_score,
                 vram_gb, tdp_watts, video_outputs, run_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(url) DO UPDATE SET
+                title = excluded.title,
+                description = excluded.description,
+                price = excluded.price,
+                currency = excluded.currency,
+                price_eur = excluded.price_eur,
+                shipping_cost_eur = excluded.shipping_cost_eur,
+                shipping_type = excluded.shipping_type,
+                condition = excluded.condition,
+                category = excluded.category,
+                seller_type = excluded.seller_type,
+                location = excluded.location,
+                site_name = excluded.site_name,
+                site_url = excluded.site_url,
+                images = excluded.images,
+                metadata = excluded.metadata,
+                found_at = excluded.found_at,
+                expires_at = excluded.expires_at,
+                relevance_score = excluded.relevance_score,
+                vram_gb = excluded.vram_gb,
+                tdp_watts = excluded.tdp_watts,
+                video_outputs = excluded.video_outputs,
+                run_id = excluded.run_id
             "#,
         )
         .bind(id)
@@ -279,7 +302,11 @@ impl StorageManager {
 
     pub async fn record_price_sighting(&self, deal: &Deal, run_id: &str) -> Result<()> {
         let now = Utc::now();
-        let deal_id = deal.id.to_string();
+        // Resolve the stored id by URL: an upsert may have kept the original row id.
+        let deal_id: String = sqlx::query_scalar("SELECT id FROM deals WHERE url = ?")
+            .bind(&deal.url)
+            .fetch_optional(&self.pool).await?
+            .unwrap_or_else(|| deal.id.to_string());
         let price_eur = deal.price_eur.to_string();
         let currency = deal.currency.clone();
         let source = deal.site_name.clone();

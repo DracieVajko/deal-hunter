@@ -94,7 +94,7 @@ impl CindyPlugin {
 
         // Initialize browser
         let browser_config = crate::browser::BrowserConfig {
-            backend: crate::browser::BrowserBackend::Playwright,
+            backend: crate::browser::BrowserBackend::Http,
             headless: config.browser.headless,
             slow_mo: config.browser.slow_mo,
             user_data_dir: Some(config.browser.user_data_dir.to_string_lossy().to_string()),

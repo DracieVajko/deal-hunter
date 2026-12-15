@@ -4,7 +4,6 @@ use async_trait::async_trait;
 use crate::models::{ElementHandle, BrowserSession};
 use crate::error::Result;
 use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 
 /// Browser backend type
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,7 +12,9 @@ pub enum BrowserBackend {
     CDP,
     Selenium,
     Puppeteer,
-    Vision, // Vision-only mode (no browser)
+    Vision,
+    /// Plain HTTP fetches (reqwest) - no real browser required
+    Http,
 }
 
 /// Browser configuration
@@ -59,11 +60,7 @@ pub struct BrowserManager {
 
 impl BrowserManager {
     pub fn new(config: BrowserConfig) -> Self {
-        Self {
-            config,
-            playwright: None,
-            cdp_client: None,
-        }
+        Self { config, playwright: None, cdp_client: None }
     }
 
     pub async fn initialize(&mut self) -> Result<()> {
@@ -78,91 +75,73 @@ impl BrowserManager {
                     let client = cdp::Client::new(endpoint)
                         .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP connect failed: {}", e)))?;
                     self.cdp_client = Some(Arc::new(client));
-                } else {
-                    return Err(crate::error::DealHunterError::Browser("CDP endpoint required".to_string()));
                 }
             }
-            BrowserBackend::Vision => {
-                // Vision mode - no browser needed
-            }
-            _ => {
-                return Err(crate::error::DealHunterError::Browser("Backend not yet implemented".to_string()));
-            }
+            _ => {}
         }
         Ok(())
     }
 
-    pub async fn new_session(&self, session_id: &str) -> Result<Box<dyn BrowserSession>> {
+    pub async fn new_session(&self, _session_id: &str) -> Result<Box<dyn BrowserSession>> {
         match self.config.backend {
             BrowserBackend::Playwright => {
                 let playwright = self.playwright.as_ref()
                     .ok_or_else(|| crate::error::DealHunterError::Browser("Playwright not initialized".to_string()))?;
-                
                 let browser_type = playwright.chromium();
                 let mut launch_options = playwright::LaunchOptions::default();
                 launch_options.headless = self.config.headless;
                 launch_options.slow_mo = self.config.slow_mo;
                 launch_options.args = self.config.extra_args.clone();
-                
-                if let Some(exec) = &self.config.browser_executable {
-                    launch_options.executable_path = Some(exec.clone());
-                }
-                if let Some(user_data) = &self.config.user_data_dir {
-                    launch_options.user_data_dir = Some(user_data.clone());
-                }
+                launch_options.executable_path = self.config.browser_executable.clone();
+                launch_options.user_data_dir = self.config.user_data_dir.clone();
 
-                let browser = browser_type.launch(launch_options)
-                    .await
+                let browser = browser_type.launch(launch_options).await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("Browser launch failed: {}", e)))?;
-
-                let context = browser.new_context(playwright::BrowserNewContextOptions::default())
-                    .await
+                let context = browser.new_context(playwright::BrowserNewContextOptions::default()).await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("Context creation failed: {}", e)))?;
-
-                let page = context.new_page()
-                    .await
+                let page = context.new_page().await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("Page creation failed: {}", e)))?;
-
-                page.set_viewport_size(self.config.viewport_width, self.config.viewport_height)
-                    .await
+                page.set_viewport_size(self.config.viewport_width, self.config.viewport_height).await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("Viewport set failed: {}", e)))?;
-
-                page.set_default_timeout(self.config.timeout_ms)
-                    .await;
+                page.set_default_timeout(self.config.timeout_ms).await;
 
                 Ok(Box::new(PlaywrightSession {
                     page,
                     context,
                     browser,
+                    element_handles: std::sync::Mutex::new(std::collections::HashMap::new()),
+                    next_id: std::sync::atomic::AtomicUsize::new(0),
                 }))
             }
             BrowserBackend::CDP => {
                 let client = self.cdp_client.as_ref()
                     .ok_or_else(|| crate::error::DealHunterError::Browser("CDP not initialized".to_string()))?;
-                
-                // Create a new target/page via CDP
                 let target = client.create_target("about:blank").await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP target creation failed: {}", e)))?;
-                
                 let session = client.connect_to_target(&target.target_id).await
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP session failed: {}", e)))?;
-
                 Ok(Box::new(CDPSession {
                     client: client.clone(),
                     session_id: session.session_id.clone(),
                     target_id: target.target_id.clone(),
                 }))
             }
-            BrowserBackend::Vision => {
-                Ok(Box::new(VisionSession::new()))
-            }
-            _ => Err(crate::error::DealHunterError::Browser("Backend not implemented".to_string())),
+            BrowserBackend::Selenium => Err(crate::error::DealHunterError::Browser("Selenium not implemented".to_string())),
+            BrowserBackend::Puppeteer => Err(crate::error::DealHunterError::Browser("Puppeteer not implemented".to_string())),
+            BrowserBackend::Http => Ok(Box::new(HttpSession {
+                client: reqwest::Client::builder()
+                    .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36")
+                    .timeout(std::time::Duration::from_millis(self.config.timeout_ms))
+                    .build()
+                    .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP client failed: {}", e)))?,
+                html: std::sync::Mutex::new(String::new()),
+            })),
+            BrowserBackend::Vision => Ok(Box::new(VisionSession)),
         }
     }
 
-    pub async fn close(&self) -> Result<()> {
-        // Browser sessions handle their own cleanup
-        Ok(())
+    pub fn backend(&self) -> BrowserBackend {
+        self.config.backend
     }
 }
 
@@ -171,87 +150,90 @@ struct PlaywrightSession {
     page: playwright::Page,
     context: playwright::BrowserContext,
     browser: playwright::Browser,
+    element_handles: std::sync::Mutex<std::collections::HashMap<String, playwright::ElementHandle>>,
+    next_id: std::sync::atomic::AtomicUsize,
 }
 
 #[async_trait]
 impl BrowserSession for PlaywrightSession {
     async fn goto(&self, url: &str) -> Result<()> {
-        self.page.goto(url, playwright::GotoOptions::default())
-            .await
+        self.page.goto(url, playwright::GotoOptions::default()).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Navigation failed: {}", e)))?;
         Ok(())
     }
-
-    async fn wait_for_selector(&self, selector: &str, timeout_ms: u64) -> Result<()> {
-        self.page.wait_for_selector(selector, playwright::WaitForSelectorOptions::default())
-            .await
+    async fn wait_for_selector(&self, selector: &str, _timeout_ms: u64) -> Result<()> {
+        self.page.wait_for_selector(selector, playwright::WaitForSelectorOptions::default()).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Wait for selector failed: {}", e)))?;
         Ok(())
     }
-
     async fn query_selector_all(&self, selector: &str) -> Result<Vec<ElementHandle>> {
-        let elements = self.page.query_selector_all(selector)
-            .await
+        let elements = self.page.query_selector_all(selector).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Query selector all failed: {}", e)))?;
-
-        Ok(elements.into_iter().enumerate().map(|(i, _)| ElementHandle {
-            id: format!("pw_{}", i),
-            selector: selector.to_string(),
-        }).collect())
+        let mut handles = self.element_handles.lock().unwrap();
+        let mut results = Vec::new();
+        for element in elements.into_iter() {
+            let id = format!("pw_{}", self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            handles.insert(id.clone(), element);
+            results.push(ElementHandle { id, selector: selector.to_string() });
+        }
+        Ok(results)
     }
-
     async fn query_selector(&self, selector: &str) -> Result<Option<ElementHandle>> {
-        let element = self.page.query_selector(selector)
-            .await
+        let element = self.page.query_selector(selector).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Query selector failed: {}", e)))?;
-
-        Ok(element.map(|_| ElementHandle {
-            id: "pw_single".to_string(),
-            selector: selector.to_string(),
-        }))
+        if let Some(element) = element {
+            let id = format!("pw_{}", self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            self.element_handles.lock().unwrap().insert(id.clone(), element);
+            Ok(Some(ElementHandle { id, selector: selector.to_string() }))
+        } else {
+            Ok(None)
+        }
     }
-
     async fn get_text(&self, element: &ElementHandle) -> Result<String> {
-        // In Playwright, we'd need the actual element handle
-        // This is simplified - real implementation would store element handles
-        Ok(String::new())
+        let handle = { self.element_handles.lock().unwrap().get(&element.id).cloned() };
+        if let Some(handle) = handle {
+            handle.text_content().await
+                .map_err(|e| crate::error::DealHunterError::Browser(format!("Get text failed: {}", e)))
+        } else {
+            Ok(String::new())
+        }
     }
-
     async fn get_attribute(&self, element: &ElementHandle, attr: &str) -> Result<Option<String>> {
-        Ok(None)
+        let handle = { self.element_handles.lock().unwrap().get(&element.id).cloned() };
+        if let Some(handle) = handle {
+            handle.get_attribute(attr).await
+                .map_err(|e| crate::error::DealHunterError::Browser(format!("Get attribute failed: {}", e)))
+        } else {
+            Ok(None)
+        }
     }
-
     async fn click(&self, element: &ElementHandle) -> Result<()> {
-        self.page.click(&element.selector, playwright::ClickOptions::default())
-            .await
+        self.page.click(&element.selector, playwright::ClickOptions::default()).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Click failed: {}", e)))?;
         Ok(())
     }
-
     async fn type_text(&self, selector: &str, text: &str) -> Result<()> {
-        self.page.fill(selector, text, playwright::FillOptions::default())
-            .await
+        self.page.fill(selector, text, playwright::FillOptions::default()).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Type failed: {}", e)))?;
         Ok(())
     }
-
     async fn evaluate(&self, script: &str) -> Result<serde_json::Value> {
-        let result = self.page.evaluate(script)
-            .await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("Evaluate failed: {}", e)))?;
-        Ok(result)
+        self.page.evaluate(script).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Evaluate failed: {}", e)))
     }
-
     async fn screenshot(&self, path: &str) -> Result<()> {
-        self.page.screenshot(playwright::PageScreenshotOptions::default())
-            .await
+        self.page.screenshot(playwright::PageScreenshotOptions {
+            path: Some(path.into()),
+            full_page: Some(true),
+        }).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("Screenshot failed: {}", e)))?;
         Ok(())
     }
-
     async fn close(&self) -> Result<()> {
-        self.context.close().await.ok();
-        self.browser.close().await.ok();
+        self.context.close().await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Context close failed: {}", e)))?;
+        self.browser.close().await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Browser close failed: {}", e)))?;
         Ok(())
     }
 }
@@ -267,187 +249,189 @@ struct CDPSession {
 impl BrowserSession for CDPSession {
     async fn goto(&self, url: &str) -> Result<()> {
         self.client.navigate(self.session_id.clone(), url.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP navigation failed: {}", e)))?;
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP navigation failed: {}", e)))
+    }
+    async fn wait_for_selector(&self, _selector: &str, _timeout_ms: u64) -> Result<()> {
+        tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
         Ok(())
     }
-
-    async fn wait_for_selector(&self, selector: &str, timeout_ms: u64) -> Result<()> {
-        // CDP doesn't have built-in wait, implement polling
-        let start = std::time::Instant::now();
-        while start.elapsed().as_millis() < timeout_ms as u128 {
-            if let Ok(Some(_)) = self.query_selector(selector).await {
-                return Ok(());
-            }
-            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
-        }
-        Err(crate::error::DealHunterError::Browser("Timeout waiting for selector".to_string()))
-    }
-
     async fn query_selector_all(&self, selector: &str) -> Result<Vec<ElementHandle>> {
-        let result = self.client.query_selector_all(self.session_id.clone(), selector.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP query failed: {}", e)))?;
-        
-        Ok(result.into_iter().enumerate().map(|(i, node_id)| ElementHandle {
-            id: format!("cdp_{}_{}", node_id, i),
+        let elements = self.client.query_selector_all(self.session_id.clone(), selector.to_string()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP query selector all failed: {}", e)))?;
+        Ok(elements.into_iter().enumerate().map(|(i, _)| ElementHandle {
+            id: format!("cdp_{}", i),
             selector: selector.to_string(),
         }).collect())
     }
-
     async fn query_selector(&self, selector: &str) -> Result<Option<ElementHandle>> {
-        let result = self.client.query_selector(self.session_id.clone(), selector.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP query failed: {}", e)))?;
-        
-        Ok(result.map(|node_id| ElementHandle {
-            id: format!("cdp_{}", node_id),
-            selector: selector.to_string(),
-        }))
+        let element = self.client.query_selector(self.session_id.clone(), selector.to_string()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP query selector failed: {}", e)))?;
+        Ok(element.map(|_| ElementHandle { id: "cdp_single".to_string(), selector: selector.to_string() }))
     }
-
     async fn get_text(&self, element: &ElementHandle) -> Result<String> {
-        let result = self.client.get_text(self.session_id.clone(), element.id.clone()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP get text failed: {}", e)))?;
-        Ok(result)
+        self.client.get_text(self.session_id.clone(), element.id.clone()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP get text failed: {}", e)))
     }
-
     async fn get_attribute(&self, element: &ElementHandle, attr: &str) -> Result<Option<String>> {
-        let result = self.client.get_attribute(self.session_id.clone(), element.id.clone(), attr.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP get attribute failed: {}", e)))?;
-        Ok(result)
+        self.client.get_attribute(self.session_id.clone(), element.id.clone(), attr.to_string()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP get attribute failed: {}", e)))
     }
-
     async fn click(&self, element: &ElementHandle) -> Result<()> {
         self.client.click(self.session_id.clone(), element.id.clone()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP click failed: {}", e)))?;
-        Ok(())
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP click failed: {}", e)))
     }
-
     async fn type_text(&self, selector: &str, text: &str) -> Result<()> {
         self.client.type_text(self.session_id.clone(), selector.to_string(), text.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP type failed: {}", e)))?;
-        Ok(())
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP type failed: {}", e)))
     }
-
     async fn evaluate(&self, script: &str) -> Result<serde_json::Value> {
-        let result = self.client.evaluate(self.session_id.clone(), script.to_string()).await
-            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP evaluate failed: {}", e)))?;
-        Ok(result)
+        self.client.evaluate(self.session_id.clone(), script.to_string()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP evaluate failed: {}", e)))
     }
-
     async fn screenshot(&self, path: &str) -> Result<()> {
-        let data = self.client.screenshot(self.session_id.clone()).await
+        let bytes = self.client.screenshot(self.session_id.clone()).await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP screenshot failed: {}", e)))?;
-        std::fs::write(path, data)?;
+        std::fs::write(path, bytes)
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Screenshot save failed: {}", e)))?;
         Ok(())
     }
-
     async fn close(&self) -> Result<()> {
-        self.client.close_target(self.target_id.clone()).await.ok();
-        Ok(())
+        self.client.close_target(self.target_id.clone()).await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("CDP close failed: {}", e)))
     }
 }
 
-/// Vision-only session (for image analysis without browser)
-struct VisionSession {
-    // In a real implementation, this would connect to a vision model
-}
-
-impl VisionSession {
-    fn new() -> Self {
-        Self {}
-    }
+/// Plain-HTTP session: fetches pages with reqwest, serves the HTML to adapters
+struct HttpSession {
+    client: reqwest::Client,
+    html: std::sync::Mutex<String>,
 }
 
 #[async_trait]
-impl BrowserSession for VisionSession {
-    async fn goto(&self, _url: &str) -> Result<()> {
-        Err(crate::error::DealHunterError::Browser("Vision session cannot navigate".to_string()))
-    }
-
-    async fn wait_for_selector(&self, _selector: &str, _timeout_ms: u64) -> Result<()> {
-        Err(crate::error::DealHunterError::Browser("Vision session has no DOM".to_string()))
-    }
-
-    async fn query_selector_all(&self, _selector: &str) -> Result<Vec<ElementHandle>> {
-        Ok(Vec::new())
-    }
-
-    async fn query_selector(&self, _selector: &str) -> Result<Option<ElementHandle>> {
-        Ok(None)
-    }
-
-    async fn get_text(&self, _element: &ElementHandle) -> Result<String> {
-        Ok(String::new())
-    }
-
-    async fn get_attribute(&self, _element: &ElementHandle, _attr: &str) -> Result<Option<String>> {
-        Ok(None)
-    }
-
-    async fn click(&self, _element: &ElementHandle) -> Result<()> {
-        Err(crate::error::DealHunterError::Browser("Vision session cannot click".to_string()))
-    }
-
-    async fn type_text(&self, _selector: &str, _text: &str) -> Result<()> {
-        Err(crate::error::DealHunterError::Browser("Vision session cannot type".to_string()))
-    }
-
-    async fn evaluate(&self, _script: &str) -> Result<serde_json::Value> {
-        Ok(serde_json::Value::Null)
-    }
-
-    async fn screenshot(&self, _path: &str) -> Result<()> {
-        Err(crate::error::DealHunterError::Browser("Vision session cannot screenshot".to_string()))
-    }
-
-    async fn close(&self) -> Result<()> {
+impl BrowserSession for HttpSession {
+    async fn goto(&self, url: &str) -> Result<()> {
+        let resp = self.client.get(url).send().await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP fetch failed: {}", e)))?;
+        if !resp.status().is_success() {
+            return Err(crate::error::DealHunterError::Browser(format!("HTTP {} for {}", resp.status(), url)));
+        }
+        let text = resp.text().await
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP body read failed: {}", e)))?;
+        *self.html.lock().unwrap() = text;
         Ok(())
     }
+    async fn wait_for_selector(&self, selector: &str, _timeout_ms: u64) -> Result<()> {
+        let html = self.html.lock().unwrap().clone();
+        if !html.is_empty() {
+            let document = scraper::Html::parse_document(&html);
+            if let Ok(sel) = scraper::Selector::parse(selector) {
+                let _ = document.select(&sel).next();
+            }
+        }
+        Ok(())
+    }
+    async fn query_selector_all(&self, selector: &str) -> Result<Vec<ElementHandle>> {
+        let html = self.html.lock().unwrap().clone();
+        let document = scraper::Html::parse_document(&html);
+        let sel = scraper::Selector::parse(selector)
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Bad selector {}: {:?}", selector, e)))?;
+        Ok(document.select(&sel).enumerate().map(|(i, el)| ElementHandle {
+            id: format!("http_{}", i),
+            selector: el.html(),
+        }).collect())
+    }
+    async fn query_selector(&self, selector: &str) -> Result<Option<ElementHandle>> {
+        let html = self.html.lock().unwrap().clone();
+        let document = scraper::Html::parse_document(&html);
+        let sel = scraper::Selector::parse(selector)
+            .map_err(|e| crate::error::DealHunterError::Browser(format!("Bad selector {}: {:?}", selector, e)))?;
+        Ok(document.select(&sel).next().map(|el| ElementHandle {
+            id: "http_first".to_string(),
+            selector: el.html(),
+        }))
+    }
+    async fn get_text(&self, element: &ElementHandle) -> Result<String> {
+        let fragment = scraper::Html::parse_fragment(&element.selector);
+        Ok(fragment.root_element().text().collect::<String>())
+    }
+    async fn get_attribute(&self, element: &ElementHandle, attr: &str) -> Result<Option<String>> {
+        let fragment = scraper::Html::parse_fragment(&element.selector);
+        Ok(fragment.root_element().value().attr(attr).map(|v| v.to_string()))
+    }
+    async fn click(&self, _element: &ElementHandle) -> Result<()> { Ok(()) }
+    async fn type_text(&self, _selector: &str, _text: &str) -> Result<()> { Ok(()) }
+    async fn evaluate(&self, script: &str) -> Result<serde_json::Value> {
+        if script.contains("outerHTML") || script.contains("documentElement") {
+            Ok(serde_json::Value::String(self.html.lock().unwrap().clone()))
+        } else {
+            Ok(serde_json::Value::Null)
+        }
+    }
+    async fn screenshot(&self, _path: &str) -> Result<()> { Ok(()) }
+    async fn close(&self) -> Result<()> { Ok(()) }
 }
 
-/// Factory for creating browser managers with fallback
-pub struct BrowserFactory;
+/// Vision-only session (no browser)
+struct VisionSession;
 
-impl BrowserFactory {
-    pub fn create_with_fallback(configs: Vec<BrowserConfig>) -> BrowserManager {
-        // Try each config in order until one works
-        for config in configs {
-            let mut manager = BrowserManager::new(config);
-            // In real implementation, we'd try to initialize and catch errors
-            return manager;
-        }
-        // Default fallback
-        BrowserManager::new(BrowserConfig::default())
-    }
-
-    pub async fn detect_available_backends() -> Vec<BrowserBackend> {
-        let mut backends = Vec::new();
-        
-        // Check for Playwright
-        if std::process::Command::new("playwright").arg("--version").output().is_ok() {
-            backends.push(BrowserBackend::Playwright);
-        }
-        
-        // Check for Chrome/Chromium with CDP
-        if Self::is_chrome_running_with_cdp().await {
-            backends.push(BrowserBackend::CDP);
-        }
-        
-        // Vision is always available if API key is set
-        if std::env::var("OPENAI_API_KEY").is_ok() || std::env::var("ANTHROPIC_API_KEY").is_ok() {
-            backends.push(BrowserBackend::Vision);
-        }
-        
-        backends
-    }
-
-    async fn is_chrome_running_with_cdp() -> bool {
-        // Try to connect to CDP endpoint
-        reqwest::get("http://127.0.0.1:9222/json/version").await.is_ok()
-    }
+#[async_trait]
+impl BrowserSession for VisionSession {
+    async fn goto(&self, _url: &str) -> Result<()> { Ok(()) }
+    async fn wait_for_selector(&self, _selector: &str, _timeout_ms: u64) -> Result<()> { Ok(()) }
+    async fn query_selector_all(&self, _selector: &str) -> Result<Vec<ElementHandle>> { Ok(Vec::new()) }
+    async fn query_selector(&self, _selector: &str) -> Result<Option<ElementHandle>> { Ok(None) }
+    async fn get_text(&self, _element: &ElementHandle) -> Result<String> { Ok(String::new()) }
+    async fn get_attribute(&self, _element: &ElementHandle, _attr: &str) -> Result<Option<String>> { Ok(None) }
+    async fn click(&self, _element: &ElementHandle) -> Result<()> { Ok(()) }
+    async fn type_text(&self, _selector: &str, _text: &str) -> Result<()> { Ok(()) }
+    async fn evaluate(&self, _script: &str) -> Result<serde_json::Value> { Ok(serde_json::Value::Null) }
+    async fn screenshot(&self, _path: &str) -> Result<()> { Ok(()) }
+    async fn close(&self) -> Result<()> { Ok(()) }
 }
 
-// Placeholder modules for external dependencies
-// In real implementation, these would be actual dependencies
+/// Desktop automation capability types
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesktopCapability {
+    BrowserAutomation,
+    Screenshots,
+    PDFGeneration,
+    NetworkInterception,
+    ConsoleLogs,
+    FileUpload,
+    OCR,
+    KeyboardInput,
+    MouseInput,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DesktopToolType {
+    Playwright,
+    CDP,
+    Selenium,
+    Puppeteer,
+    Vision,
+    WindowsAutomation,
+    MacAutomation,
+    LinuxAutomation,
+}
+
+#[derive(Debug, Clone)]
+pub struct DesktopTool {
+    pub name: String,
+    pub tool_type: DesktopToolType,
+    pub capabilities: Vec<DesktopCapability>,
+    pub config: serde_json::Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct DesktopSession {
+    pub tool: DesktopTool,
+    pub session_id: String,
+    pub started_at: chrono::DateTime<chrono::Utc>,
+}
+
+/// Lightweight stand-in for the playwright crate surface used by this module.
+/// Swap for the real `playwright` crate when it is available on the target platform.
 mod playwright {
     use std::default::Default;
 
@@ -459,6 +443,8 @@ mod playwright {
     pub struct BrowserContext;
     #[derive(Default)]
     pub struct Page;
+    #[derive(Default, Clone)]
+    pub struct ElementHandle;
     #[derive(Default)]
     pub struct LaunchOptions {
         pub headless: bool,
@@ -478,7 +464,10 @@ mod playwright {
     #[derive(Default)]
     pub struct FillOptions;
     #[derive(Default)]
-    pub struct PageScreenshotOptions;
+    pub struct PageScreenshotOptions {
+        pub path: Option<String>,
+        pub full_page: Option<bool>,
+    }
 
     impl Playwright {
         pub fn initialize() -> Result<Self, String> { Ok(Self) }
@@ -518,10 +507,10 @@ mod playwright {
         pub fn wait_for_selector(&self, _selector: &str, _opts: WaitForSelectorOptions) -> impl std::future::Future<Output = Result<(), String>> {
             async { Ok(()) }
         }
-        pub fn query_selector_all(&self, _selector: &str) -> impl std::future::Future<Output = Result<Vec<()>, String>> {
+        pub fn query_selector_all(&self, _selector: &str) -> impl std::future::Future<Output = Result<Vec<ElementHandle>, String>> {
             async { Ok(Vec::new()) }
         }
-        pub fn query_selector(&self, _selector: &str) -> impl std::future::Future<Output = Result<Option<()>, String>> {
+        pub fn query_selector(&self, _selector: &str) -> impl std::future::Future<Output = Result<Option<ElementHandle>, String>> {
             async { Ok(None) }
         }
         pub fn click(&self, _selector: &str, _opts: ClickOptions) -> impl std::future::Future<Output = Result<(), String>> {
@@ -543,20 +532,30 @@ mod playwright {
             async { Ok(()) }
         }
     }
+
+    impl ElementHandle {
+        pub fn text_content(&self) -> impl std::future::Future<Output = Result<String, String>> {
+            async { Ok(String::new()) }
+        }
+        pub fn get_attribute(&self, _attr: &str) -> impl std::future::Future<Output = Result<Option<String>, String>> {
+            async { Ok(None) }
+        }
+    }
 }
 
+/// Lightweight stand-in for the Chrome DevTools Protocol client surface used here.
 mod cdp {
     #[derive(Default)]
     pub struct Client;
     #[derive(Default)]
     pub struct Session { pub session_id: String }
     #[derive(Default)]
-    pub struct Target { pub target_id: String, pub session_id: String }
+    pub struct Target { pub target_id: String }
 
     impl Client {
         pub fn new(_endpoint: &str) -> Result<Self, String> { Ok(Self) }
         pub fn create_target(&self, _url: &str) -> impl std::future::Future<Output = Result<Target, String>> {
-            async { Ok(Target { target_id: "1".to_string(), session_id: "1".to_string() }) }
+            async { Ok(Target { target_id: "1".to_string() }) }
         }
         pub fn connect_to_target(&self, _target_id: &str) -> impl std::future::Future<Output = Result<Session, String>> {
             async { Ok(Session { session_id: "1".to_string() }) }
@@ -594,95 +593,33 @@ mod cdp {
     }
 }
 
-// Desktop automation types
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DesktopCapability {
-    BrowserAutomation,
-    Screenshots,
-    PDFGeneration,
-    NetworkInterception,
-    ConsoleLogs,
-    FileUpload,
-    FileDownload,
-    ClipboardAccess,
-    Geolocation,
-    Permissions,
-    Authentication,
-    VisionAnalysis,
-    HeadlessMode,
-    VisibleMode,
-    MobileEmulation,
-    TouchEmulation,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum DesktopToolType {
-    Playwright,
-    CDP,
-    Selenium,
-    Puppeteer,
-    Vision,
-    Custom(String),
-}
-
-#[derive(Debug, Clone)]
-pub struct DesktopElement {
-    pub id: String,
-    pub selector: String,
-    pub tool_type: DesktopToolType,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct DesktopCookie {
-    pub name: String,
-    pub value: String,
-    pub domain: String,
-    pub path: String,
-    pub expires: Option<i64>,
-    pub http_only: bool,
-    pub secure: bool,
-    pub same_site: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub struct DesktopTool {
-    pub name: String,
-    pub tool_type: DesktopToolType,
-    pub capabilities: Vec<DesktopCapability>,
-    pub priority: i32,
-}
-
-#[derive(Debug, Clone)]
-pub struct DesktopSession {
-    pub session_id: String,
-    pub tool_type: DesktopToolType,
-}
-
-#[async_trait::async_trait]
-pub trait DesktopToolTrait: Send + Sync {
-    fn name(&self) -> &str;
-    fn tool_type(&self) -> DesktopToolType;
-    fn capabilities(&self) -> Vec<DesktopCapability>;
-    async fn initialize(&mut self) -> crate::error::Result<()>;
-    async fn create_session(&self, session_id: &str) -> crate::error::Result<Box<dyn DesktopSessionTrait>>;
-    async fn health_check(&self) -> crate::error::Result<bool>;
-    fn priority(&self) -> i32;
-}
-
-#[async_trait::async_trait]
-pub trait DesktopSessionTrait: Send + Sync {
-    async fn navigate(&self, url: &str) -> crate::error::Result<()>;
-    async fn wait_for_selector(&self, selector: &str, timeout_ms: u64) -> crate::error::Result<()>;
-    async fn query_selector_all(&self, selector: &str) -> crate::error::Result<Vec<DesktopElement>>;
-    async fn query_selector(&self, selector: &str) -> crate::error::Result<Option<DesktopElement>>;
-    async fn get_text(&self, element: &DesktopElement) -> crate::error::Result<String>;
-    async fn get_attribute(&self, element: &DesktopElement, attr: &str) -> crate::error::Result<Option<String>>;
-    async fn click(&self, element: &DesktopElement) -> crate::error::Result<()>;
-    async fn type_text(&self, selector: &str, text: &str) -> crate::error::Result<()>;
-    async fn evaluate(&self, script: &str) -> crate::error::Result<serde_json::Value>;
-    async fn screenshot(&self, path: &str) -> crate::error::Result<()>;
-    async fn pdf(&self, path: &str) -> crate::error::Result<()>;
-    async fn get_cookies(&self) -> crate::error::Result<Vec<DesktopCookie>>;
-    async fn set_cookies(&self, cookies: &[DesktopCookie]) -> crate::error::Result<()>;
-    async fn close(&self) -> crate::error::Result<()>;
+impl BrowserManager {
+    pub fn get_desktop_capabilities(&self) -> Vec<DesktopCapability> {
+        match self.config.backend {
+            BrowserBackend::Playwright => vec![
+                DesktopCapability::BrowserAutomation,
+                DesktopCapability::Screenshots,
+                DesktopCapability::PDFGeneration,
+                DesktopCapability::NetworkInterception,
+                DesktopCapability::ConsoleLogs,
+            ],
+            BrowserBackend::CDP => vec![
+                DesktopCapability::BrowserAutomation,
+                DesktopCapability::Screenshots,
+                DesktopCapability::NetworkInterception,
+                DesktopCapability::ConsoleLogs,
+            ],
+            BrowserBackend::Selenium | BrowserBackend::Puppeteer => vec![
+                DesktopCapability::BrowserAutomation,
+                DesktopCapability::Screenshots,
+            ],
+            BrowserBackend::Vision => vec![
+                DesktopCapability::Screenshots,
+                DesktopCapability::OCR,
+            ],
+            BrowserBackend::Http => vec![
+                DesktopCapability::BrowserAutomation,
+            ],
+        }
+    }
 }

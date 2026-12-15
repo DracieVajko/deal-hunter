@@ -71,8 +71,10 @@ impl SearchEngine {
         // Collect results
         let mut all_deals = Vec::new();
         for handle in handles {
-            if let Ok(Ok(deals)) = handle.await {
-                all_deals.extend(deals);
+            match handle.await {
+                Ok(Ok(deals)) => all_deals.extend(deals),
+                Ok(Err(e)) => eprintln!("site search failed: {}", e),
+                Err(e) => eprintln!("site task panicked: {}", e),
             }
         }
 
@@ -268,6 +270,16 @@ impl SearchEngine {
 
             // Title relevance (keyword matching)
             let title_lower = deal.title.to_lowercase();
+
+            // Accessories (fans, coolers, cables...) are not the product itself
+            if matches!(request.filters.category, Some(crate::models::Category::Electronics)) {
+                let accessory = ["ventilátor", "ventilator", "fan", "chladič", "chladic", "cooler",
+                    "heatsink", "kabel", "cable", "bracket", "držiak", "drziak", "holder",
+                    "backplate", "waterblock", "vodník", "vodni", "chladiaca", "termal", "thermal", "pasta"];
+                if accessory.iter().any(|w| title_lower.contains(w)) {
+                    score -= 0.5;
+                }
+            }
             let prompt_lower = request.prompt.to_lowercase();
             let keywords: Vec<&str> = prompt_lower.split_whitespace().collect();
             for keyword in keywords {
@@ -286,6 +298,16 @@ impl SearchEngine {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
 
+        // Drop listings that share no keyword with the query (padding winners is worse than fewer)
+        let prompt_lower = request.prompt.to_lowercase();
+        let keywords: Vec<&str> = prompt_lower.split_whitespace().filter(|k| k.len() > 2).collect();
+        if !keywords.is_empty() {
+            deals.retain(|d| {
+                let t = d.title.to_lowercase();
+                keywords.iter().any(|k| t.contains(k))
+            });
+        }
+
         // Limit to winners count
         let winners = self.config.search.winners_count;
         if deals.len() > winners {
@@ -301,7 +323,7 @@ impl SearchEngine {
         request: &SearchRequest,
         deals: &[Deal],
     ) -> Result<(String, String)> {
-        let reports_dir = std::path::PathBuf::from("./reports");
+        let reports_dir = self.config.output.directory.clone();
         std::fs::create_dir_all(&reports_dir)?;
 
         let timestamp = Utc::now().format("%Y%m%d_%H%M%S");

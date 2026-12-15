@@ -1,6 +1,7 @@
 //! Storage layer for deals, history, watchlist, alerts
 
 use sqlx::{SqlitePool, Row};
+use sqlx::sqlite::SqlitePoolOptions;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 use rust_decimal::Decimal;
@@ -19,10 +20,13 @@ impl StorageManager {
             std::fs::create_dir_all(parent)?;
         }
 
-        let db_url = format!("sqlite://{}", db_path.display());
-        
-        // Connect to database (creates file if it doesn't exist)
-        let pool = SqlitePool::connect(&db_url).await?;
+        // sqlx 0.9 no longer creates a missing SQLite file implicitly.
+        let options = sqlx::sqlite::SqliteConnectOptions::new()
+            .filename(db_path)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await?;
         
         // Run migrations
         sqlx::migrate!("./migrations").run(&pool).await?;
@@ -185,7 +189,7 @@ impl StorageManager {
         params.push((limit as i64).to_string());
         params.push((offset as i64).to_string());
 
-        let mut q = sqlx::query(&query);
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(query));
         for param in params {
             q = q.bind(param);
         }
@@ -219,7 +223,7 @@ impl StorageManager {
 
         sql.push_str(" ORDER BY price_eur ASC LIMIT ?");
 
-        let mut q = sqlx::query(&sql)
+        let mut q = sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(&search_pattern)
             .bind(&search_pattern);
 

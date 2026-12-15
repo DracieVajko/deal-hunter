@@ -75,7 +75,12 @@ pub struct StorageConfig {
 pub struct OutputConfig {
     pub format: String,
     pub directory: PathBuf,
+    /// Write Markdown/JSON reports to disk. Plugins that answer in chat turn this off.
+    #[serde(default = "default_true")]
+    pub save_reports: bool,
 }
+
+fn default_true() -> bool { true }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LlmConfig {
@@ -261,6 +266,7 @@ impl Default for AppConfig {
             output: OutputConfig {
                 format: "both".to_string(),
                 directory: PathBuf::from("./reports"),
+                save_reports: true,
             },
             llm: LlmConfig {
                 local_coordination: LocalCoordinationConfig {

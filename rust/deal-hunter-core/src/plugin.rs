@@ -94,6 +94,8 @@ impl CindyPlugin {
 
         // Apply plugin settings override
         Self::apply_settings(&mut config, &context.settings);
+        // The plugin answers in chat: everything is returned inline, no report files.
+        config.output.save_reports = false;
 
         // Initialize storage
         let db_path = std::path::PathBuf::from(&config.storage.db_path);

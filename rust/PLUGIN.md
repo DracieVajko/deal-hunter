@@ -27,6 +27,14 @@ cdylib) and exposes Deal Hunter's 13 tools to the Cindy host.
 - Tool behaviour is covered indirectly by the core tests; there is no FFI-level
   test harness in the repository yet.
 
+## Output
+
+The plugin answers in chat: deals (with why, pros and cons), the derived query
+and the AI configuration are returned inline in the tool result. It sets
+`output.save_reports = false`, so no Markdown/JSON report files are written to
+disk. The standalone CLI and MCP server still save reports unless you disable
+them with `output.save_reports` in the configuration.
+
 ## Settings
 
 `deal-hunter-plugin/settings.json` holds the declarative settings array for the

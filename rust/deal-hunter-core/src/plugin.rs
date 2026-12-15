@@ -26,6 +26,7 @@ pub struct PluginContext {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
 pub struct PluginSettings {
     pub country: Option<String>,
     pub winners: Option<usize>,
@@ -571,6 +572,10 @@ pub mod cindy_entry {
                         "winners": {"type": "integer"},
                         "sort": {"type": "string", "enum": ["relevance", "price_asc", "price_desc", "newest"]},
                         "limit": {"type": "integer"},
+                        "min_vram_gb": {"type": "integer", "description": "GPU: minimum VRAM in GB"},
+                        "max_tdp_watts": {"type": "integer", "description": "GPU: maximum TDP in watts"},
+                        "min_tdp_watts": {"type": "integer", "description": "GPU: minimum TDP in watts"},
+                        "require_video_output": {"type": "boolean", "description": "GPU: require video outputs"},
                     },
                     "required": ["prompt"]
                 }

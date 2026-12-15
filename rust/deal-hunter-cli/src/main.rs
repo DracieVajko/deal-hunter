@@ -5,7 +5,10 @@ use deal_hunter_core::{
     SearchService, SearchRequest, StorageManager, VisionFactory,
     ScheduleInstaller, SchedulerService, McpServer, mcp::stdio,
     models::*, config::*, error::Result,
+    ai_search::{AiSearchConfig, run_ai_search},
 };
+mod ai_search_cmd;
+use ai_search_cmd::cmd_ai_search;
 use rust_decimal::Decimal;
 use uuid::Uuid;
 use chrono::{DateTime, Utc};
@@ -82,6 +85,32 @@ enum Commands {
 
     /// Login management
     Login(LoginArgs),
+ 
+    /// AI-driven search (auto-configures from prompt)
+    AiSearch {
+        /// Search prompt in natural language
+        prompt: String,
+        
+        /// Override max price
+        #[arg(long)]
+        max_price: Option<f64>,
+        
+        /// Override max TDP (for GPUs)
+        #[arg(long)]
+        max_tdp: Option<u32>,
+        
+        /// Specific sites to search
+        #[arg(long)]
+        sites: Option<String>,
+        
+        /// Country/market
+        #[arg(long)]
+        country: Option<String>,
+        
+        /// Config file path
+        #[arg(long)]
+        config: Option<PathBuf>,
+    },
 
     /// Configure settings
     Configure(ConfigureArgs),
@@ -173,7 +202,7 @@ struct GpuSearchArgs {
     min_tdp: u32,
 
     /// Require video outputs
-    #[arg(long, default_value = "true")]
+    #[arg(long, default_value = "true", num_args = 0..=1, default_missing_value = "true")]
     video_output: bool,
 
     /// Preferred brands (comma-separated)
@@ -468,6 +497,7 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|_| EnvFilter::new(&cli.log_level));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
+        .with_writer(std::io::stderr)
         .init();
 
     // Load config
@@ -483,7 +513,7 @@ async fn main() -> Result<()> {
 
     // Initialize browser manager
     let mut browser_manager = BrowserManager::new(BrowserConfig {
-        backend: BrowserBackend::Playwright,
+        backend: BrowserBackend::Http,
         headless: config.browser.headless,
         slow_mo: config.browser.slow_mo,
         user_data_dir: Some(config.browser.user_data_dir.to_string_lossy().to_string()),
@@ -495,13 +525,14 @@ async fn main() -> Result<()> {
 
     // Initialize vision analyzer
     let vision_analyzer = VisionFactory::create(&config.vision);
+    let vision_analyzer_for_search = vision_analyzer.clone();
 
     // Create search service
     let search_service = Arc::new(SearchService::new(
         config.clone(),
         storage.clone(),
         browser_manager.clone(),
-        vision_analyzer,
+        vision_analyzer_for_search,
     ));
 
     // Execute command
@@ -523,6 +554,7 @@ async fn main() -> Result<()> {
         Commands::Mcp => cmd_mcp(config, storage, search_service).await,
         Commands::Login(args) => cmd_login(storage, browser_manager, args).await,
         Commands::Configure(args) => cmd_configure(config, args).await,
+        Commands::AiSearch { prompt, max_price, max_tdp, sites, country, config } => cmd_ai_search(search_service, storage, browser_manager, vision_analyzer.clone(), prompt, max_price, max_tdp, sites, country, config).await,
     }
 }
 
@@ -601,10 +633,8 @@ async fn cmd_gpu_search(
         ..Default::default()
     };
 
-    let prompt = format!(
-        "GPU graphics card {}GB+ VRAM under {} EUR TDP {}W-{}W for AI and gaming",
-        args.min_vram, args.max_price, args.min_tdp, args.max_tdp
-    );
+    // Short marketplace query; the numeric constraints are enforced by filters below.
+    let prompt = "grafická karta".to_string();
 
     let request = SearchRequest {
         prompt,
@@ -857,7 +887,7 @@ async fn cmd_mcp(
     let mcp_server = Arc::new(McpServer::new(config, storage, search_service));
     mcp_server.initialize().await?;
     
-    println!("Starting MCP server on stdio...");
+    eprintln!("Starting MCP server on stdio...");
     stdio::run_server(mcp_server).await?;
     Ok(())
 }

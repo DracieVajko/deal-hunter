@@ -21,7 +21,7 @@
 
 param(
     [Parameter(Mandatory=$false)]
-    [string]$DealHunterPath = (Join-Path $PSScriptRoot "deal-hunter.exe"),
+    [string]$DealHunterPath = (Join-Path $PSScriptRoot "target\release\deal-hunter.exe"),
     
     [Parameter(Mandatory=$false)]
     [string]$ConfigPath = (Join-Path $PSScriptRoot "gpu_search_config.yaml"),

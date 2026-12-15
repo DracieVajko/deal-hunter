@@ -1,212 +1,116 @@
-# Quick Start Guide
+# Quickstart
 
-## Prerequisites
+Get from zero to a working deal search in a few minutes.
 
-### Windows
-```powershell
-# Install Rust
-winget install Rustlang.Rust
+## 1. Install the toolchain
 
-# Install MinGW (for parking_lot, windows-sys)
+```bash
+# Rust
+curl https://sh.rustup.rs -sSf | sh      # or: winget install Rustlang.Rustup
+rustup default stable
+```
+
+On Windows a GNU environment is needed for a few crates:
+
+```bash
 winget install BrechtSanders.WinLibs.POSIX.UCRT
-
-# Restart terminal after MinGW install
-
-# Install Playwright (for browser automation)
-npm install -g playwright
-playwright install chromium
-
-# Install sqlx-cli for database preparation
-cargo install sqlx-cli --no-default-features --features sqlite
+# add ...\WinLibs\mingw64\bin to PATH for the current shell
 ```
 
-### Linux
-```bash
-# Install Rust
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-
-# Install dependencies
-sudo apt-get install -y libsqlite3-dev pkg-config
-
-# Install Playwright
-npm install -g playwright
-playwright install chromium
-
-# Install sqlx-cli
-cargo install sqlx-cli --no-default-features --features sqlite
-```
-
-## Build & Setup
+## 2. Build
 
 ```bash
-cd D:/AI/Projekty/DealHunter/rust
-
-# Prepare database (creates tables and query cache)
-mkdir -p data
-DATABASE_URL="sqlite://data/deals.db" cargo sqlx prepare --workspace
-
-# Build release binary
-cargo build --release --workspace
-
-# Binary will be at: target/release/deal-hunter.exe (Windows) or target/release/deal-hunter (Linux)
+cd rust
+cargo build --release
 ```
 
-## Run GPU Search
+You get `target/release/deal-hunter.exe` (CLI), `deal-hunter-mcp.exe` (MCP
+server) and `deal_hunter_plugin.dll` (Cindy plugin).
+
+## 3. First search - let the AI configure it
 
 ```bash
-# Quick GPU search
-./target/release/deal-hunter gpu \
-    --min-vram 8 \
-    --max-price 250 \
-    --max-tdp 100 \
-    --video-output \
-    --brands "NVIDIA,RTX,GTX,RX" \
-    --sites "bazos,bazos_cz,aukro,ebay,facebook"
-
-# With config file
-./target/release/deal-hunter gpu --config gpu_search_config.yaml
+./target/release/deal-hunter ai-search "RTX 3060 12GB under 250 EUR"
 ```
 
-## Schedule Twice Daily
+What happens:
 
-### Linux (systemd)
+1. The prompt is parsed into a configuration (category, condition, price,
+   specs, marketplaces, strategy) with a confidence score.
+2. A short marketplace query is derived (`RTX 3060 12GB`).
+3. Listings are fetched, filtered against the configuration, ranked and
+   deduplicated.
+4. Results are printed inline and saved as Markdown + JSON in `reports/`.
+
+Nothing is configured by hand, and the next run starts from a blank slate.
+
+## 4. Try other inputs
+
 ```bash
-# Install service and timer
-sudo cp deal-hunter-gpu-search.service /etc/systemd/system/
-sudo cp deal-hunter-gpu-search.timer /etc/systemd/system/
+# Different domain - the AI picks the category
+./target/release/deal-hunter ai-search "office chair under 120 EUR used"
 
-# Create user and deploy
-sudo useradd -r -s /bin/false dealhunter
-sudo mkdir -p /opt/deal-hunter
-sudo cp target/release/deal-hunter /opt/deal-hunter/
-sudo cp gpu_search_config.yaml /opt/deal-hunter/
-sudo cp run_gpu_search.sh /opt/deal-hunter/
-sudo chown -R dealhunter:dealhunter /opt/deal-hunter
+# GPU search with hardware filters
+./target/release/deal-hunter gpu --min-vram 8 --max-price 250 --max-tdp 100 --video-output
 
-# Enable and start
-sudo systemctl daemon-reload
-sudo systemctl enable --now deal-hunter-gpu-search.timer
-
-# Check status
-systemctl status deal-hunter-gpu-search.timer
-journalctl -u deal-hunter-gpu-search -f
+# General search
+./target/release/deal-hunter search --prompt "iphone 13" --max-price 400 --country SK
 ```
 
-### Windows (Task Scheduler)
+## 5. Inspect what is configured
+
+```bash
+./target/release/deal-hunter status   # config summary
+./target/release/deal-hunter health   # storage + browser readiness
+./target/release/deal-hunter sites    # marketplace catalogue
+```
+
+Edit `config.yaml` if you want different defaults (country, database path,
+report directory, enabled sites, LLM endpoints).
+
+## 6. Use it from an AI assistant (MCP)
+
+Add to your MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "deal-hunter": {
+      "command": "D:/AI/Projekty/DealHunter/rust/target/release/deal-hunter.exe",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+Then ask the assistant things like *"find me a used office chair under 120 EUR"*.
+It calls `deals_search`; if it passes no filters, Deal Hunter derives them from
+the prompt itself.
+
+## 7. Schedule it
+
+Windows:
+
 ```powershell
-# Run as Administrator
-.\install_windows_tasks.ps1 `
-    -DealHunterPath "C:\deal-hunter\deal-hunter.exe" `
-    -ConfigPath "C:\deal-hunter\gpu_search_config.yaml"
-
-# Verify
-Get-ScheduledTask -TaskName "DealHunter-GPU-Search-*"
-
-# Manual run
-Start-ScheduledTask -TaskName "DealHunter-GPU-Search-Morning"
+powershell -ExecutionPolicy Bypass -File .\install_windows_tasks.ps1
 ```
 
-### Manual Cron (Alternative)
-```bash
-# Edit crontab
-crontab -e
-
-# Add (runs at 08:00 and 20:00)
-0 8,20 * * * /opt/deal-hunter/run_gpu_search.sh /opt/deal-hunter/gpu_search_config.yaml
-```
-
-## MCP Server
+Linux:
 
 ```bash
-# Stdio (for AI assistants)
-./target/release/deal-hunter-mcp
-
-# HTTP/SSE (for web integration)
-./target/release/deal-hunter-mcp --transport http --port 3000
+sudo cp deal-hunter-gpu-search.service deal-hunter-gpu-search.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now deal-hunter-gpu-search.timer
 ```
 
-## Cindy Plugin
-
-```bash
-# Build plugin
-cargo build --release -p deal-hunter-plugin
-
-# Plugin at: target/release/libdeal_hunter_plugin.so (Linux)
-# or target/release/deal_hunter_plugin.dll (Windows)
-
-# Load in Cindy via plugin settings
-# Plugin ID: deal-hunter
-```
-
-## Vision Model Setup (Optional but Recommended)
-
-```bash
-# Option 1: OpenAI (set API key)
-export OPENAI_API_KEY="sk-..."
-
-# Option 2: Local (Ollama)
-ollama pull llava
-ollama serve
-
-# Option 3: LM Studio
-# Download vision model (llava, moondream, etc.)
-# Start server on port 1234
-```
-
-## Configuration
-
-Edit `gpu_search_config.yaml` for:
-- Search filters (VRAM, price, TDP)
-- Sites to search
-- Schedule times
-- Notification settings
-
-## Verify Installation
-
-```bash
-# Check health
-./target/release/deal-hunter health
-
-# List sites
-./target/release/deal-hunter sites
-
-# Status
-./target/release/deal-hunter status
-
-# Test search
-./target/release/deal-hunter search --prompt "RTX 3060 12GB" --max-price 250
-```
+Scheduled runs repeat their fixed prompt; interactive runs are re-configured
+every time.
 
 ## Troubleshooting
 
-### MinGW not found
-```powershell
-# Restart terminal after winget install
-# Or add to PATH manually
-$env:Path += ";C:\Program Files\mingw64\bin"
-```
-
-### sqlx prepare fails
-```bash
-# Ensure database exists
-mkdir -p data
-DATABASE_URL="sqlite://data/deals.db" cargo sqlx prepare --workspace
-```
-
-### Playwright not found
-```bash
-npm install -g playwright
-playwright install chromium
-```
-
-### Permission denied (Linux)
-```bash
-sudo chown -R dealhunter:dealhunter /opt/deal-hunter
-sudo chmod +x /opt/deal-hunter/run_gpu_search.sh
-```
-
-## Logs
-
-- **Linux**: `journalctl -u deal-hunter-gpu-search -f`
-- **Windows**: Event Viewer → Applications and Services Logs
-- **Manual**: Check `./logs/gpu_search_*.log`
+| Symptom | Fix |
+|---|---|
+| Build fails on `parking_lot_core` / `windows-sys` | Install the WinLibs GNU toolchain and put `mingw64/bin` on `PATH` |
+| `HTTP 400` for facebook | Facebook needs a logged-in browser session, not plain HTTP |
+| `HTTP 403` for alza | Alza blocks plain HTTP; use a browser backend |
+| No deals returned | Try a shorter query; the marketplace search is literal |
+| Reports in an unexpected folder | Set an absolute `output.directory` in `config.yaml` |

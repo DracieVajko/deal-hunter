@@ -236,7 +236,7 @@ impl McpServer {
             return Err(crate::error::DealHunterError::Mcp("Missing required parameter: prompt".to_string()));
         }
 
-        let filters = SearchFilters {
+        let mut filters = SearchFilters {
             min_price: args.get("min_price").and_then(|v| v.as_f64()).map(Decimal::from_f64_retain).flatten(),
             max_price: args.get("max_price").and_then(|v| v.as_f64()).map(Decimal::from_f64_retain).flatten(),
             condition: args.get("condition").and_then(|v| v.as_str()).and_then(|s| s.parse().ok()),
@@ -277,8 +277,26 @@ impl McpServer {
             require_video_output: args.get("require_video_output").and_then(|v| v.as_bool()).unwrap_or(false),
         };
 
+        // If the caller supplied no filters, the AI decides them from the prompt alone.
+        let has_explicit = ["min_price", "max_price", "condition", "category", "sites",
+                            "country", "min_vram_gb", "max_tdp_watts", "min_tdp_watts"]
+            .iter().any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
+        let mut ai_summary = serde_json::Value::Null;
+        if !has_explicit {
+            if let Ok(ai) = crate::ai_search::AiConfigExtractor::extract_config(prompt, None).await {
+                ai_summary = json!({
+                    "category": ai.category.as_str(),
+                    "condition": ai.condition.as_str(),
+                    "reasoning": ai.reasoning,
+                    "confidence": ai.confidence,
+                });
+                filters = ai.into();
+            }
+        }
+
+        let query = crate::ai_search::derive_query(prompt);
         let request = SearchRequest {
-            prompt: prompt.to_string(),
+            prompt: query.clone(),
             filters,
             sites: None,
             max_sites: None,
@@ -290,6 +308,8 @@ impl McpServer {
         let response = self.search_service.run_search(request).await?;
         
         Ok(serde_json::to_string_pretty(&json!({
+            "query": query,
+            "ai_config": ai_summary,
             "deals": response.deals,
             "sites_searched": response.sites_searched,
             "duration_ms": response.duration_ms,
@@ -502,24 +522,6 @@ pub mod stdio {
         let mut stdout = tokio::io::stdout();
         let mut reader = BufReader::new(stdin);
         let mut line = String::new();
-
-        // Send initialization response
-        let init_response = json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "result": {
-                "protocolVersion": "2024-11-05",
-                "capabilities": {
-                    "tools": {}
-                },
-                "serverInfo": {
-                    "name": "deal-hunter",
-                    "version": "0.1.0"
-                }
-            }
-        });
-        AsyncWriteExt::write_all(&mut stdout, format!("{}\n", serde_json::to_string(&init_response)?).as_bytes()).await?;
-        AsyncWriteExt::flush(&mut stdout).await?;
 
         loop {
             line.clear();

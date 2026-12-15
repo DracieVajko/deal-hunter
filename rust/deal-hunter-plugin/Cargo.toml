@@ -2,7 +2,7 @@
 name = "deal-hunter-plugin"
 version = { workspace = true }
 edition = { workspace = true }
-description = "Deal Hunter Cindy Plugin"
+description = "Deal Hunter plugin for Cindy: AI-configured multi-marketplace deal search with 13 tools"
 license = { workspace = true }
 
 [lib]

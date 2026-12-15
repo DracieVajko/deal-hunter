@@ -1,0 +1,60 @@
+# Cindy plugin: review and publication checklist
+
+The plugin ships as `deal_hunter_plugin.dll` (crate `deal-hunter-plugin`,
+cdylib) and exposes Deal Hunter's 13 tools to the Cindy host.
+
+## Review (0.2.0)
+
+### Fixed
+
+- **Undefined behaviour risk** - the instance was stored in a `static mut`
+  and read through `unsafe` from concurrent calls. It is now
+  `OnceLock<Mutex<Option<Arc<CindyPlugin>>>>`.
+- **Runtime per call** - every FFI call built a new Tokio runtime (expensive,
+  and it panics when called from inside an async context). One shared
+  multi-threaded runtime is created once.
+- **Memory leak** - result buffers were `malloc`'d but nothing exported a way
+  to release them. Added `deal_hunter_plugin_free(ptr, len)`.
+- **No input validation** - null pointers and malformed JSON are now rejected
+  before any dereference.
+
+### Still worth knowing
+
+- The C ABI assumes the host calls `free` through `deal_hunter_plugin_free`;
+  a host that frees with its own allocator would mismatch.
+- `cindy_js` exposes async entry points, but a native cdylib still needs a
+  binding layer on the host side to be reachable from JavaScript.
+- Tool behaviour is covered indirectly by the core tests; there is no FFI-level
+  test harness in the repository yet.
+
+## Exported interface
+
+```
+deal_hunter_plugin_init(context_json, len) -> i32
+deal_hunter_plugin_call(tool_json, len, result_ptr, result_len) -> i32
+deal_hunter_plugin_get_tools(result_ptr, result_len) -> i32
+deal_hunter_plugin_free(ptr, len) -> ()
+deal_hunter_plugin_shutdown() -> i32
+```
+
+Tools: `deals_status`, `deals_health`, `deals_sites`, `deals_search`,
+`deals_history`, `deals_deal`, `deals_alerts`, `deals_watchlist`,
+`deals_reports`, `deals_cache`, `deals_prices`, `deals_login`,
+`deals_configure`.
+
+## Publication checklist
+
+Publishing to the Cindy marketplace happens through Cindy's Forge flow, which
+is not available in this session, so the final step must be done from Cindy:
+
+1. Build the plugin: `cargo build --release -p deal-hunter-plugin`.
+2. Confirm the version in `Cargo.toml` (workspace version) and write release
+   notes for this version.
+3. From Cindy, open the plugin authoring flow for this plugin, point it at the
+   built artifact and run the Forge validation/pack step (`.cindy` package with
+   `ghost.json`).
+4. Install into a test instance and exercise the tools (`deals_status`,
+   `deals_search` with a short query).
+5. Submit for review, then publish from the plugin page.
+
+Do not mark the version as published until the marketplace receipt exists.

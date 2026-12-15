@@ -5,6 +5,26 @@ deals across multiple online marketplaces in Slovakia, Czechia, and
 international sites. It searches, judges, ranks and reports second-hand
 listings so you do not have to browse dozens of shops by hand.
 
+## Rust implementation
+
+The project also ships a self-contained Rust implementation in [`rust/`](rust/README.md):
+a CLI, an MCP server and a Cindy plugin that share one core library.
+
+```bash
+cd rust
+cargo build --release
+
+# The AI configures the search from your prompt - nothing to set up first
+./target/release/deal-hunter ai-search "RTX 3060 12GB under 250 EUR"
+
+# MCP server for AI assistants (stdio)
+./target/release/deal-hunter mcp
+```
+
+See [`rust/README.md`](rust/README.md) for the full feature list,
+[`rust/QUICKSTART.md`](rust/QUICKSTART.md) for installation and
+[`rust/PLUGIN.md`](rust/PLUGIN.md) for the Cindy plugin.
+
 ## What it does
 
 Give it a plain-language request such as *"Mini PC 32 GB RAM under €500"* or

@@ -340,8 +340,27 @@ impl CindyPlugin {
             vision_model: None,
         };
 
+        // If the caller supplied no filters, the AI decides them from the prompt alone.
+        let has_explicit = ["min_price", "max_price", "condition", "category", "sites",
+                            "country", "min_vram_gb", "max_tdp_watts", "min_tdp_watts"]
+            .iter().any(|k| args.get(*k).is_some_and(|v| !v.is_null()));
+        let mut filters = filters;
+        let mut ai_summary = Value::Null;
+        if !has_explicit {
+            if let Ok(ai) = crate::ai_search::AiConfigExtractor::extract_config(prompt, None).await {
+                ai_summary = json!({
+                    "category": ai.category.as_str(),
+                    "condition": ai.condition.as_str(),
+                    "reasoning": ai.reasoning,
+                    "confidence": ai.confidence,
+                });
+                filters = ai.into();
+            }
+        }
+
+        let query = crate::ai_search::derive_query(prompt);
         let request = crate::models::SearchRequest {
-            prompt: prompt.to_string(),
+            prompt: query.clone(),
             filters,
             sites: args.get("sites").and_then(|v| v.as_array()).map(|arr| {
                 arr.iter().filter_map(|v| v.as_str()).map(|s| s.to_string()).collect()
@@ -355,6 +374,8 @@ impl CindyPlugin {
         let response = self.search_service.run_search(request).await?;
         
         Ok(json!({
+            "query": query,
+            "ai_config": ai_summary,
             "deals": response.deals,
             "report_path": response.report_path,
             "json_path": response.json_path,

@@ -46,6 +46,12 @@ pub struct PluginSettings {
     pub watchlist_alert_pct: Option<f32>,
     pub search_limit: Option<usize>,
     pub prune_after_days: Option<u32>,
+    /// How many alternatives to show by default (alias of winners, minimum 3 recommended).
+    pub min_alternatives: Option<usize>,
+    /// Include "why", pros and cons for every deal (default true).
+    pub explain: Option<bool>,
+    /// Preferred currency for display (prices are always normalised to EUR internally).
+    pub display_currency: Option<String>,
 }
 
 /// Plugin tool call from Cindy
@@ -138,6 +144,9 @@ impl CindyPlugin {
         }
         if let Some(winners) = settings.winners {
             config.search.winners_count = winners;
+        }
+        if let Some(min_alternatives) = settings.min_alternatives {
+            config.search.winners_count = min_alternatives.max(1);
         }
         if let Some(max_sites) = settings.max_sites {
             config.search.max_sites = max_sites;

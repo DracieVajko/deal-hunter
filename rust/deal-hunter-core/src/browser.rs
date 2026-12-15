@@ -315,8 +315,13 @@ impl BrowserSession for HttpSession {
         if !resp.status().is_success() {
             return Err(crate::error::DealHunterError::Browser(format!("HTTP {} for {}", resp.status(), url)));
         }
-        let text = resp.text().await
+        let bytes = resp.bytes().await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP body read failed: {}", e)))?;
+        // Marketplaces mix UTF-8 and legacy encodings; prefer UTF-8, fall back to CP1250.
+        let text = match String::from_utf8(bytes.to_vec()) {
+            Ok(t) => t,
+            Err(e) => encoding_rs::WINDOWS_1250.decode(e.as_bytes()).0.into_owned(),
+        };
         *self.html.lock().unwrap() = text;
         Ok(())
     }

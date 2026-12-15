@@ -117,16 +117,21 @@ impl SearchEngine {
             self.storage.record_price_sighting(deal, &run_id).await?;
         }
 
-        // Generate reports
-        let (json_path, md_path) = self.generate_reports(&run_id, &request, &ranked_deals).await?;
+        // Generate reports only when the caller wants files on disk
+        let (json_path, md_path) = if self.config.output.save_reports {
+            let (j, m) = self.generate_reports(&run_id, &request, &ranked_deals).await?;
+            (Some(j), Some(m))
+        } else {
+            (None, None)
+        };
 
         // Complete run
         self.storage.complete_run(&run_id, ranked_deals.len(), ranked_deals.len(), "completed").await?;
 
         Ok(SearchResponse {
             deals: ranked_deals,
-            report_path: Some(md_path),
-            json_path: Some(json_path),
+            report_path: md_path,
+            json_path,
             sites_searched: sites.iter().map(|s| s.name.clone()).collect(),
             duration_ms: start_time.elapsed().as_millis() as u64,
             timestamp: Utc::now(),

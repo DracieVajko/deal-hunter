@@ -48,33 +48,52 @@ impl SearchEngine {
 
         // Select sites to search
         let sites = self.select_sites(&request).await?;
-        
-        // Search each site concurrently with semaphore
-        let semaphore = Arc::new(Semaphore::new(self.config.search.concurrency));
-        let mut handles = Vec::new();
 
-        for site in &sites {
-            let semaphore = semaphore.clone();
-            let site_config = site.clone();
-            let browser_manager = self.browser_manager.clone();
-            let query = self.build_query(&request, &site_config).await?;
-            let filters = request.filters.clone();
-            let max_results = request.filters.max_price.map_or(20, |_| 20);
+        // Round 1: the prompt as given.
+        let mut all_deals = self.search_sites(&sites, &request).await;
 
-            let handle = tokio::spawn(async move {
-                let _permit = semaphore.acquire().await.unwrap();
-                Self::search_site(&site_config, browser_manager, &query, &filters, max_results).await
-            });
-            handles.push(handle);
+        // Round 2+: if too few alternatives survived, retry with a broader query
+        // (capacity/wattage tokens dropped) before giving up.
+        let target = self.config.search.winners_count;
+        let mut round = 1u32;
+        while all_deals.len() < target && round < self.config.search.max_rounds.max(1) {
+            round += 1;
+            let broader = crate::ai_search::broaden_query(&request.prompt);
+            if broader == request.prompt {
+                break;
+            }
+            let mut broader_request = request.clone();
+            broader_request.prompt = broader;
+            all_deals.extend(self.search_sites(&sites, &broader_request).await);
+            all_deals.sort_by(|a, b| a.url.cmp(&b.url));
+            all_deals.dedup_by(|a, b| a.url == b.url);
         }
 
-        // Collect results
-        let mut all_deals = Vec::new();
-        for handle in handles {
-            match handle.await {
-                Ok(Ok(deals)) => all_deals.extend(deals),
-                Ok(Err(e)) => eprintln!("site search failed: {}", e),
-                Err(e) => eprintln!("site task panicked: {}", e),
+        // Last resort: keep the requested number of alternatives by relaxing the
+        // numeric filters a little and marking those deals as near misses.
+        if all_deals.len() < target {
+            let mut relaxed = request.filters.clone();
+            if let Some(p) = relaxed.max_price {
+                relaxed.max_price = Some(p * Decimal::from(5) / Decimal::from(4)); // +25%
+            }
+            if let Some(v) = relaxed.min_vram_gb {
+                relaxed.min_vram_gb = Some(v.saturating_sub(2));
+            }
+            if let Some(t) = relaxed.max_tdp_watts {
+                relaxed.max_tdp_watts = Some(t * 3 / 2); // +50%
+            }
+            let mut relaxed_request = request.clone();
+            relaxed_request.filters = relaxed;
+            relaxed_request.prompt = crate::ai_search::broaden_query(&request.prompt);
+
+            let known: std::collections::HashSet<String> =
+                all_deals.iter().map(|d| d.url.clone()).collect();
+            for mut deal in self.search_sites(&sites, &relaxed_request).await {
+                if known.contains(&deal.url) {
+                    continue;
+                }
+                deal.metadata.insert("near_miss".to_string(), serde_json::json!(true));
+                all_deals.push(deal);
             }
         }
 
@@ -114,6 +133,43 @@ impl SearchEngine {
         })
     }
 
+    /// Run every site concurrently and collect the deals that came back.
+    async fn search_sites(&self, sites: &[SiteConfig], request: &SearchRequest) -> Vec<Deal> {
+        let semaphore = Arc::new(Semaphore::new(self.config.search.concurrency));
+        let mut handles = Vec::new();
+
+        for site in sites {
+            let semaphore = semaphore.clone();
+            let site_config = site.clone();
+            let browser_manager = self.browser_manager.clone();
+            let query = match self.build_query(request, &site_config).await {
+                Ok(q) => q,
+                Err(e) => {
+                    eprintln!("query build failed for {}: {}", site.name, e);
+                    continue;
+                }
+            };
+            let filters = request.filters.clone();
+            let max_results = 20;
+
+            let handle = tokio::spawn(async move {
+                let _permit = semaphore.acquire().await.unwrap();
+                Self::search_site(&site_config, browser_manager, &query, &filters, max_results).await
+            });
+            handles.push(handle);
+        }
+
+        let mut all_deals = Vec::new();
+        for handle in handles {
+            match handle.await {
+                Ok(Ok(deals)) => all_deals.extend(deals),
+                Ok(Err(e)) => eprintln!("site search failed: {}", e),
+                Err(e) => eprintln!("site task panicked: {}", e),
+            }
+        }
+        all_deals
+    }
+
     async fn select_sites(&self, request: &SearchRequest) -> Result<Vec<SiteConfig>> {
         let mut sites = self.config.get_enabled_sites();
 
@@ -136,15 +192,15 @@ impl SearchEngine {
             }
         }
 
-        // Filter by country
-        if let Some(country) = &request.country {
-            sites.retain(|s| s.country.as_str() == country.as_str() || s.country.as_str() == "EU");
-        } else if let Some(country) = &request.filters.extra.get("country") {
-            sites.retain(|s| s.country.as_str() == country.as_str() || s.country.as_str() == "EU");
-        } else {
-            // Default to user's country
-            sites.retain(|s| s.country == self.config.search.user_country || s.country.as_str() == "EU");
-        }
+        // Country is a preference, not a hard filter: dropping foreign sites reduced
+        // the number of alternatives for no good reason.
+        let preferred = request.country.clone()
+            .or_else(|| request.filters.country.clone())
+            .or_else(|| request.filters.extra.get("country").cloned())
+            .unwrap_or_else(|| self.config.search.user_country.clone());
+        sites.sort_by_key(|s| {
+            if s.country == preferred { 0 } else if s.country == "EU" { 1 } else { 2 }
+        });
 
         // Limit number of sites
         if let Some(max_sites) = request.max_sites {
@@ -271,6 +327,11 @@ impl SearchEngine {
             // Title relevance (keyword matching)
             let title_lower = deal.title.to_lowercase();
 
+            // Near misses matched only after relaxing the filters
+            if deal.metadata.get("near_miss").and_then(|v| v.as_bool()).unwrap_or(false) {
+                score -= 0.3;
+            }
+
             // Accessories (fans, coolers, cables...) are not the product itself
             if matches!(request.filters.category, Some(crate::models::Category::Electronics)) {
                 let accessory = ["ventilátor", "ventilator", "fan", "chladič", "chladic", "cooler",
@@ -287,6 +348,61 @@ impl SearchEngine {
                     score += 0.05;
                 }
             }
+
+            // Explanation: why this deal was picked, with pros and cons.
+            let mut pros: Vec<String> = Vec::new();
+            let mut cons: Vec<String> = Vec::new();
+
+            if let Some(max_price) = request.filters.max_price {
+                if deal.price_eur <= max_price {
+                    pros.push(format!("Price {} EUR fits the {} EUR budget", deal.price_eur, max_price));
+                } else {
+                    cons.push(format!("Above budget ({} EUR > {} EUR)", deal.price_eur, max_price));
+                }
+            }
+            if let Some(min_vram) = request.filters.min_vram_gb {
+                match deal.vram_gb {
+                    Some(v) if v >= min_vram => pros.push(format!("{} GB VRAM meets the {}+ GB requirement", v, min_vram)),
+                    Some(v) => cons.push(format!("Only {} GB VRAM (wanted {}+)", v, min_vram)),
+                    None => cons.push("VRAM not stated in the listing".to_string()),
+                }
+            }
+            if let Some(max_tdp) = request.filters.max_tdp_watts {
+                match deal.tdp_watts {
+                    Some(t) if t <= max_tdp => pros.push(format!("{} W TDP within the {} W limit", t, max_tdp)),
+                    Some(t) => cons.push(format!("{} W TDP exceeds {} W", t, max_tdp)),
+                    None => cons.push("TDP not stated".to_string()),
+                }
+            }
+            if !deal.video_outputs.is_empty() {
+                pros.push(format!("Video outputs: {}", deal.video_outputs.join(", ")));
+            } else if request.filters.require_video_output {
+                cons.push("No video outputs mentioned".to_string());
+            }
+            if deal.images.is_empty() {
+                cons.push("No photos".to_string());
+            } else {
+                pros.push("Has photos".to_string());
+            }
+            match &deal.location {
+                Some(loc) => pros.push(format!("Location: {}", loc)),
+                None => cons.push("No location given".to_string()),
+            }
+            if deal.condition != crate::models::Condition::Any {
+                pros.push(format!("Condition: {}", deal.condition.as_str()));
+            }
+            if deal.metadata.get("near_miss").and_then(|v| v.as_bool()).unwrap_or(false) {
+                cons.push("Outside the strict filters (near miss kept as an alternative)".to_string());
+            }
+
+            let why = if pros.is_empty() {
+                format!("Matched the query with relevance {:.2}", score.clamp(0.0, 1.0))
+            } else {
+                format!("Chosen for: {}", pros.iter().take(3).cloned().collect::<Vec<_>>().join("; "))
+            };
+            deal.metadata.insert("why".to_string(), serde_json::json!(why));
+            deal.metadata.insert("pros".to_string(), serde_json::json!(pros));
+            deal.metadata.insert("cons".to_string(), serde_json::json!(cons));
 
             deal.relevance_score = Some(score.clamp(0.0, 1.0));
         }
@@ -397,6 +513,21 @@ impl SearchEngine {
             }
             if let Some(desc) = &deal.description {
                 md.push_str(&format!("- **Description:** {}\n", &desc[..desc.len().min(200)]));
+            }
+            if let Some(why) = deal.metadata.get("why").and_then(|v| v.as_str()) {
+                md.push_str(&format!("- **Why:** {}\n", why));
+            }
+            if let Some(pros) = deal.metadata.get("pros").and_then(|v| v.as_array()) {
+                let items: Vec<&str> = pros.iter().filter_map(|v| v.as_str()).collect();
+                if !items.is_empty() {
+                    md.push_str(&format!("- **Pros:** {}\n", items.join("; ")));
+                }
+            }
+            if let Some(cons) = deal.metadata.get("cons").and_then(|v| v.as_array()) {
+                let items: Vec<&str> = cons.iter().filter_map(|v| v.as_str()).collect();
+                if !items.is_empty() {
+                    md.push_str(&format!("- **Cons:** {}\n", items.join("; ")));
+                }
             }
             md.push_str("\n");
         }

@@ -27,6 +27,27 @@ cdylib) and exposes Deal Hunter's 13 tools to the Cindy host.
 - Tool behaviour is covered indirectly by the core tests; there is no FFI-level
   test harness in the repository yet.
 
+## Settings
+
+`deal-hunter-plugin/settings.json` holds the declarative settings array for the
+Cindy settings page (`mcpApps.host.settings` in `ghost.json`). Field ids match
+`PluginSettings` in `deal-hunter-core/src/plugin.rs`:
+
+| id | type | default | purpose |
+|---|---|---|---|
+| `min_alternatives` | number 1-10 | 3 | how many ranked alternatives a search returns |
+| `explain` | boolean | true | attach why/pros/cons to each deal |
+| `country` | string | SK | preferred market, ordered first (not exclusive) |
+| `display_currency` | string | EUR | display currency (comparison stays EUR) |
+| `max_sites` | number | 0 | cap on marketplaces (0 = no limit) |
+| `pages_per_site` | number | 3 | pages fetched per marketplace |
+| `max_rounds` | number | 3 | broader-query retry rounds when few alternatives match |
+| `condition_default` | string | any | default condition when the prompt does not say |
+| `browser_headless` | string | headless | headless or visible browser |
+| `cdp_endpoint` | string | http://127.0.0.1:9222 | attach to a running Chrome |
+| `alerts_days`, `alerts_threshold_pct`, `watchlist_alert_pct` | number | 7 / 5 / 5 | alert tuning |
+| `search_limit`, `prune_after_days` | number | 20 / 30 | history page size and retention |
+
 ## Exported interface
 
 ```

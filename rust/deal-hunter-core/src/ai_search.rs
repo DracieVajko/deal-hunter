@@ -321,6 +321,14 @@ impl AiConfigExtractor {
     }
 }
 
+/// Broaden a query by dropping capacity/unit tokens ("RTX 3060 12GB" -> "RTX 3060").
+pub fn broaden_query(prompt: &str) -> String {
+    let re = Regex::new(r#"(?i)\b\d+\s*(gb|tb|w|watt|wattov|hz|inch|in)\b"#).unwrap();
+    let stripped = re.replace_all(prompt, " ");
+    let q = stripped.split_whitespace().collect::<Vec<_>>().join(" ");
+    if q.is_empty() { prompt.trim().to_string() } else { q }
+}
+
 /// Turn a conversational prompt into a concise marketplace query
 /// ("RTX 3060 12GB under 250 EUR" -> "RTX 3060 12GB").
 pub fn derive_query(prompt: &str) -> String {

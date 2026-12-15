@@ -449,6 +449,7 @@ impl SearchService {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+    use crate::browser::BrowserConfig;
 
     #[tokio::test]
     async fn test_search_engine_creation() {

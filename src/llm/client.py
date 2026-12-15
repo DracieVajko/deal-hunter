@@ -129,6 +129,14 @@ class LocalCircuitBreaker:
         self._open_until.clear()
 
 
+_SECRET_QUERY = re.compile(r"(?i)(key|api_key|apikey|token|access_token|secret)=([^&\s]+)")
+
+
+def redact_url(url: str) -> str:
+    """Hide credentials carried in query strings before a URL is logged."""
+    return _SECRET_QUERY.sub(r"\1=<redacted>", url)
+
+
 def _post_with_retry(url: str, *, headers: dict, json_body: dict, timeout: float,
                      attempts: int = 3) -> requests.Response:
     """POST, retrying transient 5xx / 429 responses with a short backoff.
@@ -143,7 +151,7 @@ def _post_with_retry(url: str, *, headers: dict, json_body: dict, timeout: float
         if last.status_code < 500 and last.status_code != 429:
             return last
         if attempt < attempts - 1:
-            logger.info(f"Transient {last.status_code} from {url}; retrying")
+            logger.info(f"Transient {last.status_code} from {redact_url(url)}; retrying")
             time.sleep(2 * (attempt + 1))
     if last is None:
         raise ValueError("attempts must be at least 1")
@@ -670,11 +678,11 @@ class LLMClient:
                         logger.warning(
                             "Cloud API (%s) rejected the credential (HTTP %s: %s); "
                             "disabling it for this run. Fix %s in .env or config.yaml.",
-                            api.provider, status, e, api.api_key_env,
+                            api.provider, status, redact_url(str(e)), api.api_key_env,
                         )
                         self._breaker.block(key)
                     else:
-                        logger.warning(f"Cloud API ({api.provider}) failed: {e}")
+                        logger.warning(f"Cloud API ({api.provider}) failed: {redact_url(str(e))}")
                         self._breaker.record_failure(key)
                 except (requests.RequestException, ValueError, KeyError, IndexError) as e:
                     logger.warning(f"Cloud API ({api.provider}) failed: {e}")

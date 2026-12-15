@@ -479,7 +479,7 @@ impl CindyPlugin {
             if read {
                 json!({"run_id": run_id, "format": format, "content": content, "created_at": created})
             } else {
-                json!({"run_id": run_id, "format": format, "created_at": created, "preview": &content[..content.len().min(500)]})
+                json!({"run_id": run_id, "format": format, "created_at": created, "preview": content.chars().take(500).collect::<String>()})
             }
         }).collect();
         
@@ -543,28 +543,31 @@ impl CindyPlugin {
 pub mod cindy_entry {
     use super::*;
 
-    // Global plugin instance
-    static mut PLUGIN: Option<Arc<CindyPlugin>> = None;
+    // Global plugin instance: OnceLock + Mutex keep access sound under concurrency.
+    fn plugin_slot() -> &'static tokio::sync::Mutex<Option<Arc<CindyPlugin>>> {
+        static PLUGIN: std::sync::OnceLock<tokio::sync::Mutex<Option<Arc<CindyPlugin>>>> =
+            std::sync::OnceLock::new();
+        PLUGIN.get_or_init(|| tokio::sync::Mutex::new(None))
+    }
 
     pub async fn initialize(context: PluginContext) -> Result<()> {
         let plugin = Arc::new(CindyPlugin::new(context).await?);
-        unsafe { PLUGIN = Some(plugin); }
+        *plugin_slot().lock().await = Some(plugin);
         Ok(())
     }
 
     pub async fn handle_call(tool: String, args: Value, call_id: String) -> PluginToolResult {
-        unsafe {
-            if let Some(plugin) = &PLUGIN {
-                plugin.handle_tool_call(PluginToolCall { tool, args, call_id }).await
-            } else {
-                PluginToolResult {
-                    call_id,
-                    ok: false,
-                    result: None,
-                    error_code: Some("NOT_INITIALIZED".to_string()),
-                    message: Some("Plugin not initialized".to_string()),
-                    hint: Some("Call initialize first".to_string()),
-                }
+        let guard = plugin_slot().lock().await;
+        if let Some(plugin) = guard.as_ref() {
+            plugin.handle_tool_call(PluginToolCall { tool, args, call_id }).await
+        } else {
+            PluginToolResult {
+                call_id,
+                ok: false,
+                result: None,
+                error_code: Some("NOT_INITIALIZED".to_string()),
+                message: Some("Plugin not initialized".to_string()),
+                hint: Some("Call initialize first".to_string()),
             }
         }
     }

@@ -301,6 +301,30 @@ impl BrowserSession for CDPSession {
     }
 }
 
+
+/// Only fetch public http(s) URLs: scraped links must not reach loopback,
+/// private or link-local hosts (SSRF).
+fn is_public_http_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false;
+    }
+    match parsed.host_str().map(|h| h.to_ascii_lowercase()) {
+        Some(host) => {
+            if host == "localhost" || host.ends_with(".local") || host.ends_with(".internal") {
+                return false;
+            }
+            let ip_host = host.trim_start_matches('[').trim_end_matches(']');
+            match ip_host.parse::<std::net::IpAddr>() {
+                Ok(std::net::IpAddr::V4(v4)) => !(v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()),
+                Ok(std::net::IpAddr::V6(v6)) => !(v6.is_loopback() || v6.is_unspecified()),
+                Err(_) => true,
+            }
+        }
+        None => false,
+    }
+}
+
 /// Plain-HTTP session: fetches pages with reqwest, serves the HTML to adapters
 struct HttpSession {
     client: reqwest::Client,
@@ -310,6 +334,10 @@ struct HttpSession {
 #[async_trait]
 impl BrowserSession for HttpSession {
     async fn goto(&self, url: &str) -> Result<()> {
+        if !is_public_http_url(url) {
+            return Err(crate::error::DealHunterError::Browser(format!(
+                "Refusing to fetch non-public or non-http(s) URL: {}", url)));
+        }
         let resp = self.client.get(url).send().await
             .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP fetch failed: {}", e)))?;
         if !resp.status().is_success() {
@@ -625,6 +653,39 @@ impl BrowserManager {
             BrowserBackend::Http => vec![
                 DesktopCapability::BrowserAutomation,
             ],
+        }
+    }
+}
+
+#[cfg(test)]
+mod security_tests {
+    use super::is_public_http_url;
+
+    #[test]
+    fn blocks_local_and_private_targets() {
+        for url in [
+            "http://localhost:8080/admin",
+            "http://127.0.0.1/",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://192.168.1.1/",
+            "http://10.0.0.5/",
+            "http://[::1]/",
+            "file:///etc/passwd",
+            "ftp://example.com/file",
+            "http://printer.local/",
+        ] {
+            assert!(!is_public_http_url(url), "should block {}", url);
+        }
+    }
+
+    #[test]
+    fn allows_public_http_urls() {
+        for url in [
+            "https://www.bazos.sk/search.php?hledat=gpu",
+            "http://www.ebay.de/sch/i.html?_nkw=rtx",
+            "https://pc.bazos.sk/inzerat/123/x.php",
+        ] {
+            assert!(is_public_http_url(url), "should allow {}", url);
         }
     }
 }

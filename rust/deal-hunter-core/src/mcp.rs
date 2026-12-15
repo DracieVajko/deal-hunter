@@ -395,7 +395,7 @@ impl McpServer {
         let reports = self.storage.get_reports(limit).await?;
         
         let report_list: Vec<Value> = reports.into_iter().map(|(run_id, format, content, created)| {
-            json!({"run_id": run_id, "format": format, "created_at": created, "preview": &content[..content.len().min(500)]})
+            json!({"run_id": run_id, "format": format, "created_at": created, "preview": content.chars().take(500).collect::<String>()})
         }).collect();
         
         Ok(serde_json::to_string_pretty(&json!({"reports": report_list}))?)

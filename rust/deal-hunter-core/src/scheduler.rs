@@ -226,6 +226,12 @@ impl ScheduleInstaller {
         Ok(())
     }
 
+
+/// Quote a value for PowerShell (single quotes, doubled inside).
+fn ps_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "''"))
+}
+
     #[cfg(windows)]
     fn install_windows_tasks(config: &AppConfig) -> Result<()> {
         use std::process::Command;
@@ -240,12 +246,12 @@ impl ScheduleInstaller {
             
             let ps_script = format!(
                 r#"
-$action = New-ScheduledTaskAction -Execute '{}' -Argument 'schedule run --job {}'
-$trigger = New-ScheduledTaskTrigger -Daily -At '{}'
+$action = New-ScheduledTaskAction -Execute {} -Argument 'schedule run --job {}'
+$trigger = New-ScheduledTaskTrigger -Daily -At {}
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd
-Register-ScheduledTask -TaskName '{}' -Action $action -Trigger $trigger -Settings $settings -Force
+Register-ScheduledTask -TaskName {} -Action $action -Trigger $trigger -Settings $settings -Force
 "#,
-                python_str, task.name, task.trigger_value.as_deref().unwrap_or("05:00"), safe_name
+                Self::ps_quote(python_str.as_ref()), task.name.replace('\'', ""), Self::ps_quote(task.trigger_value.as_deref().unwrap_or("05:00")), Self::ps_quote(safe_name.as_str())
             );
             
             Command::new("powershell")
@@ -257,12 +263,12 @@ Register-ScheduledTask -TaskName '{}' -Action $action -Trigger $trigger -Setting
         let monitor_name = "DealHunter-Monitor";
         let monitor_script = format!(
             r#"
-$action = New-ScheduledTaskAction -Execute '{}' -Argument 'schedule service --exit-when-idle'
+$action = New-ScheduledTaskAction -Execute {} -Argument 'schedule service --exit-when-idle'
 $trigger = New-ScheduledTaskTrigger -Daily -At '05:00'
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -DontStopOnIdleEnd -Hidden -ExecutionTimeLimit (New-TimeSpan -Hours 6)
-Register-ScheduledTask -TaskName '{}' -Action $action -Trigger $trigger -Settings $settings -Force
+Register-ScheduledTask -TaskName {} -Action $action -Trigger $trigger -Settings $settings -Force
 "#,
-                python_str, monitor_name
+                Self::ps_quote(python_str.as_ref()), Self::ps_quote(monitor_name)
         );
         
         Command::new("powershell")

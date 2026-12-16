@@ -31,7 +31,7 @@ select = "0.6"
 url = "2.5"
 regex = "1.10"
 rust_decimal = { version = "1.35", features = ["serde"] }
-sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono", "uuid", "bigdecimal"] }
+sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono", "uuid"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 anyhow = "1.0"

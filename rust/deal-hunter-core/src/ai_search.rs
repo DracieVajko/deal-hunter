@@ -128,6 +128,14 @@ impl AiConfigExtractor {
     }
 
     fn extract_price_range(prompt: &str) -> Option<PriceRange> {
+        // An explicit range wins over a bare amount ("100-250 EUR").
+        if let Ok(re) = Regex::new(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:-|to|až|az)\s*(\d+(?:[.,]\d+)?)\s*(?:eur|€|euro)") {
+            if let Some(caps) = re.captures(prompt) {
+                let min = caps.get(1).and_then(|m| m.as_str().replace(',', ".").parse().ok());
+                let max = caps.get(2).and_then(|m| m.as_str().replace(',', ".").parse().ok());
+                return Some(PriceRange { min, max, currency: "EUR".to_string() });
+            }
+        }
         // Max price patterns
         let max_patterns = [
             r"(?:under|below|max|maximum|budget)\s*(\d+(?:[.,]\d+)?)\s*(?:eur|€|euro)?",
@@ -334,6 +342,10 @@ pub fn broaden_query(prompt: &str) -> String {
 pub fn derive_query(prompt: &str) -> String {
     let mut q = prompt.to_string();
     let patterns = [
+        // wattage first ("50-100W TDP" must not leave a dangling "100-")
+        r"(?i)\d+(?:[.,]\d+)?\s*(?:-\s*\d+(?:[.,]\d+)?\s*)?w(?:att|attov|atts)?\b",
+        // price ranges, then single prices
+        r"(?i)\d+(?:[.,]\d+)?\s*(?:-|to|až|az)\s*\d+(?:[.,]\d+)?\s*(?:eur|€|euro)",
         r"(?i)\b(?:under|below|max|maximum|up to|budget|cheaper than)\s*\d+(?:[.,]\d+)?\s*(?:eur|€|euro)?",
         r"(?i)\d+(?:[.,]\d+)?\s*(?:eur|€|euros?)\b",
         r"(?i)\b(?:for|around|about)\s*\d+(?:[.,]\d+)?\b",
@@ -351,6 +363,10 @@ pub fn derive_query(prompt: &str) -> String {
             q = re.replace_all(&q, " ").to_string();
         }
     }
+    // Collapse punctuation left behind by removed phrases: "a, , b" -> "a, b".
+    let mut q = q.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Ok(re) = Regex::new(r"\s*,\s*(?:,\s*)+") { q = re.replace_all(&q, ", ").to_string(); }
+    if let Ok(re) = Regex::new(r"^(?:[\s,.;:-]+)|(?:[\s,.;:-]+)$") { q = re.replace_all(&q, "").to_string(); }
     let q = q.split_whitespace().collect::<Vec<_>>().join(" ");
     if q.is_empty() { prompt.trim().to_string() } else { q }
 }

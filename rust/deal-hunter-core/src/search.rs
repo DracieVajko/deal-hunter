@@ -507,7 +507,7 @@ impl SearchEngine {
                 "| {} | {} | {} | {:.2} € | {} | {} | {} | {} |\n",
                 i + 1,
                 deal.site_name,
-                &deal.title[..deal.title.len().min(50)],
+                &deal.title.chars().take(50).collect::<String>(),
                 deal.price_eur,
                 deal.condition.as_str(),
                 vram,
@@ -541,7 +541,7 @@ impl SearchEngine {
                 md.push_str(&format!("- **Location:** {}\n", loc));
             }
             if let Some(desc) = &deal.description {
-                md.push_str(&format!("- **Description:** {}\n", &desc[..desc.len().min(200)]));
+                md.push_str(&format!("- **Description:** {}\n", &desc.chars().take(200).collect::<String>()));
             }
             if let Some(why) = deal.metadata.get("why").and_then(|v| v.as_str()) {
                 md.push_str(&format!("- **Why:** {}\n", why));

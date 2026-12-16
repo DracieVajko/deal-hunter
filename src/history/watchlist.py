@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
+from src.domain.deal import Deal
 from src.notifications import NotificationManager
-from src.searcher.adapters.base import Deal
 from src.storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)

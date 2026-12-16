@@ -183,7 +183,7 @@ class SchedulerService:
 
     async def _run_job(self, job: ScheduledJob) -> None:
         """Execute a single scheduled job and persist its result."""
-        from src.searcher.adapters.base import Deal
+        from src.domain.deal import Deal
 
         run_id = f"sched_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S_%f')}"
         self.storage.create_run(run_id, job.prompt, job.condition, job.category)

@@ -1,7 +1,7 @@
 """Structural protocols shared by the LLM layer.
 
 Keeping these here lets ``src.llm`` depend on a shape rather than on the
-concrete ``Deal`` dataclass in ``src.searcher.adapters.base``, breaking the
+concrete ``Deal`` dataclass in ``src.domain.deal``, breaking the
 llm -> searcher coupling.
 """
 

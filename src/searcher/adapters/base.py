@@ -1,47 +1,22 @@
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
 from typing import ClassVar, Literal
 
 from playwright.async_api import ElementHandle, Page
 
 from src.config.models import Category, Condition
+from src.domain.deal import Deal
 from src.searcher.currency import parse_number, parse_price_detail
 from src.searcher.filters import SearchFilters
-from src.searcher.pricing import PriceQuote
 from src.searcher.site_profiles import SiteProfile
+
+# Re-exported for the documented adapter plugin contract:
+# adapters import ``Deal`` from here.
+__all__ = ["BaseAdapter", "Deal", "SiteBlockedError"]
 
 
 class SiteBlockedError(RuntimeError):
     """Raised when a site serves an anti-bot / challenge page instead of results."""
 
-
-
-@dataclass
-class Deal:
-    """Represents a deal found on a marketplace."""
-    url: str
-    title: str
-    price_eur: float = 0.0
-    currency: str = "EUR"
-    condition: str = "unknown"          # new | used | refurbished | open_box
-    category: str = "general"           # electronics | appliances | auto | etc.
-    site_name: str = ""
-    metadata: dict = field(default_factory=dict)  # extra: shipping, seller, location, etc.
-    original_price: float | None = None  # amount as listed, in original_currency
-    original_currency: str = "EUR"
-    price_quote: "PriceQuote | None" = None
-    expert_score: float | None = None
-    expert_analysis: str = ""
-
-    def matches_condition(self, condition: Condition | str) -> bool:
-        if condition == Condition.ANY or self.condition == condition:
-            return True
-        return False
-
-    def matches_category(self, category: Category | str) -> bool:
-        if category == Category.ANY or self.category == category:
-            return True
-        return False
 
 class BaseAdapter(ABC):
     """Abstract adapter for a single marketplace/site."""

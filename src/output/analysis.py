@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 from typing import ClassVar
 
 from src.config.models import Condition
+from src.domain.deal import Deal
 from src.output.cross_site import cross_site_groups, product_key
 from src.output.domains import DomainProfile, detect, get
 from src.output.domains.ai import proposal_to_profile, propose_domain
@@ -26,7 +27,6 @@ from src.output.requirements import (
     extract_requirements,
     has_hard_defect,
 )
-from src.searcher.adapters.base import Deal
 from src.searcher.listing_filter import is_laptop_title, wants_mini_pc_form_factor
 from src.searcher.pricing import comparable_price
 from src.text.normalize import fold

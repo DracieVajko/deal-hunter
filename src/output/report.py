@@ -11,10 +11,10 @@ from __future__ import annotations
 import logging
 
 from src.config.models import Condition
+from src.domain.deal import Deal
 from src.output.analysis import DealAnalysis, wants_pc_details
 from src.output.domains import get
 from src.research.web_search import WebSource
-from src.searcher.adapters.base import Deal
 from src.searcher.pricing import comparable_price
 from src.searcher.site_selection import SitePlan
 

@@ -17,10 +17,10 @@ from typing import Callable
 
 from src.browser.manager import BrowserManager
 from src.config.models import AppConfig
+from src.domain.deal import Deal
 from src.llm.client import LLMClient
 from src.notifications.manager import NotificationManager
 from src.output.processor import ResultProcessor
-from src.searcher.adapters.base import Deal
 from src.searcher.filters import SearchFilters
 from src.searcher.site_selection import SitePlan
 from src.storage.manager import StorageManager

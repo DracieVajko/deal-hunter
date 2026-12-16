@@ -15,12 +15,12 @@ import re
 from pathlib import Path
 
 from src.config.models import OutputConfig
+from src.domain.deal import Deal
 from src.output.analysis import AnalysisMixin, DealAnalysis
 from src.output.dedup import collapse_duplicates
 from src.output.domains.cache import AI_DRAFT_DIR
 from src.output.report import CONDITION_LABELS, ReportMixin
 from src.research.web_search import WebSource, comparison_query, search_web
-from src.searcher.adapters.base import Deal
 from src.searcher.pricing import PriceKind, comparable_price
 from src.searcher.site_selection import SitePlan
 from src.utils.time import utcnow_stamp

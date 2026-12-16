@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from src.searcher.adapters.base import Deal
+from src.domain.deal import Deal
 from src.searcher.pricing import comparable_price
 from src.storage.schema import get_db
 from src.utils.time import today_iso, utcnow, utcnow_iso, utcnow_stamp

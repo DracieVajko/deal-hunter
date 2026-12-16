@@ -8,7 +8,7 @@ their titles fold to the same text; the cheapest copy survives.
 
 from __future__ import annotations
 
-from src.searcher.adapters.base import Deal
+from src.domain.deal import Deal
 from src.text.normalize import collapse_ws, fold
 
 

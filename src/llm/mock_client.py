@@ -3,8 +3,8 @@
 import logging
 from collections.abc import Sequence
 
+from src.domain.deal import Deal
 from src.llm import protocols
-from src.searcher.adapters.base import Deal
 
 DealLike = protocols.DealLike
 

@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from src.config.models import Condition
+from src.domain.deal import Deal
 from src.notifications.base import Alert
 from src.notifications.manager import NotificationManager
-from src.searcher.adapters.base import Deal
 from src.storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)

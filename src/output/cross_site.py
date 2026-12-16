@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-from src.searcher.adapters.base import Deal
+from src.domain.deal import Deal
 from src.text.normalize import fold
 
 _NOISE = re.compile(

@@ -148,34 +148,34 @@ def test_invalid_policy_rejected():
 
 def test_never_policy_never_probes():
     c = LocalModelCoordinator(policy="never")
-    safe, reason = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, reason = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is False
     assert "never" in reason
 
 
 def test_cloud_policy_refuses_but_never_unloads(patched):
     c = LocalModelCoordinator(policy="cloud")
-    safe, reason = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, reason = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is False
     assert "cloud" in reason
 
 
 def test_force_policy_allows_immediately(patched):
     c = LocalModelCoordinator(policy="force")
-    safe, _ = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, _ = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is True
 
 
 def test_no_foreign_model_is_safe(patched):
     c = LocalModelCoordinator(policy="wait")
-    safe, reason = c.acquire({"mistralai/ministral-3-14b-reasoning"})
+    safe, reason = c.check_policy({"mistralai/ministral-3-14b-reasoning"})
     assert safe is True, "our own model resident means the backend is ours"
     assert "no foreign" in reason
 
 
 def test_foreign_model_is_never_treated_as_ours(patched):
     c = LocalModelCoordinator(policy="cloud")
-    safe, reason = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, reason = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is False
     assert "mistralai/ministral-3-14b-reasoning" in reason
 
@@ -196,7 +196,7 @@ def test_wait_unloads_after_quiet_window(patched, monkeypatch):
     monkeypatch.setattr(LocalBackend, "unload",
                         lambda self, model: unloaded.append(model.key) or True)
 
-    safe, reason = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, reason = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is True
     assert unloaded == ["mistralai/ministral-3-14b-reasoning"]
     assert "unloaded" in reason
@@ -207,7 +207,7 @@ def test_wait_gives_up_at_max_wait(patched, monkeypatch):
     """A 5-minute quiet window must not block a run forever."""
     c = LocalModelCoordinator(policy="wait", quiet_seconds=300,
                               poll_seconds=15, max_wait_seconds=1)
-    safe, reason = c.acquire({"qwen/qwen3-coder-30b"})
+    safe, reason = c.check_policy({"qwen/qwen3-coder-30b"})
     assert safe is False
     assert "max_wait_seconds" in reason or "quiet" in reason
 
@@ -239,7 +239,7 @@ def test_resident_change_restarts_quiet_timer(patched, monkeypatch):
     monkeypatch.setattr(c, "foreign_models_ignoring_wait", fake_foreign)
     monkeypatch.setattr(LocalBackend, "unload", lambda self, m: True)
 
-    safe, _ = c.acquire({"ours/model"})
+    safe, _ = c.check_policy({"ours/model"})
     assert safe is True
     assert calls["i"] >= 2, "a change in the resident set must restart the timer"
 

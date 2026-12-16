@@ -1,16 +1,13 @@
-"""Agent base classes and message passing infrastructure."""
+"""Agent base classes."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
-import uuid
 from abc import ABC, abstractmethod
-from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Callable, Generic, Optional, TypeVar
+from typing import Generic, Optional, TypeVar
 
 logger = logging.getLogger(__name__)
 
@@ -39,17 +36,6 @@ class AgentStatus(str, Enum):
 
 
 @dataclass
-class AgentMessage(Generic[T]):
-    """Message passed between agents."""
-    sender: str
-    recipient: str
-    payload: T
-    id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
-    correlation_id: str = ""
-
-
-@dataclass
 class AgentResult(Generic[R]):
     """Result from agent execution."""
     agent_name: str
@@ -69,29 +55,11 @@ class AgentBase(ABC, Generic[T, R]):
         self.role = role
         self.config = config or {}
         self.status = AgentStatus.IDLE
-        self._message_handlers: dict[str, Callable] = {}
-        self._message_queue: asyncio.Queue[AgentMessage] = asyncio.Queue()
         self._running = False
 
     @property
     def is_running(self) -> bool:
         return self._running
-
-    def register_handler(
-        self, message_type: str, handler: Callable[[AgentMessage], Any]
-    ) -> None:
-        """Register a message handler for a specific message type."""
-        self._message_handlers[message_type] = handler
-
-    async def send_message(
-        self,
-        recipient: str,
-        message_type: str,
-        payload: Any,
-        correlation_id: str = "",
-    ) -> None:
-        """Send a message to another agent (via message bus)."""
-        pass
 
     @abstractmethod
     async def execute(self, input_data: T) -> AgentResult[R]:
@@ -118,26 +86,3 @@ class AgentBase(ABC, Generic[T, R]):
             )
         finally:
             self._running = False
-
-
-class MessageBus:
-    """Simple in-memory message bus for agent communication."""
-
-    def __init__(self):
-        self._subscribers: dict[str, list[Callable]] = defaultdict(list)
-        self._message_history: list[AgentMessage] = []
-
-    def subscribe(
-        self, message_type: str, handler: Callable[[AgentMessage], Any]
-    ) -> None:
-        self._subscribers[message_type].append(handler)
-
-    async def publish(self, message: AgentMessage) -> None:
-        self._message_history.append(message)
-        for handler in self._subscribers.get(message.payload.__class__.__name__, []):
-            await handler(message)
-
-    def get_history(self, message_type: type | None = None) -> list[AgentMessage]:
-        if message_type is not None:
-            return [m for m in self._message_history if isinstance(m.payload, message_type)]
-        return self._message_history.copy()

@@ -94,7 +94,8 @@ class LocalModelMonitor:
             # Skip header lines.
             model_lines = [ln for ln in lines if not ln.lower().startswith(("model", "name", "---"))]
             return len(model_lines)
-        except (FileNotFoundError, subprocess.TimeoutExpired, Exception):
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("model probe failed: %s", exc)
             return 0
 
     def _ollama_loaded_count(self) -> int:
@@ -107,7 +108,8 @@ class LocalModelMonitor:
             lines = [ln for ln in result.stdout.splitlines() if ln.strip()]
             model_lines = [ln for ln in lines if not ln.lower().startswith(("name", "model", "---"))]
             return len(model_lines)
-        except (FileNotFoundError, subprocess.TimeoutExpired, Exception):
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("model probe failed: %s", exc)
             return 0
 
     def _is_our_model_loaded(self, model_key: str, backend: str) -> bool:

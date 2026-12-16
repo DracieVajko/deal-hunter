@@ -7,7 +7,7 @@ import logging
 import uuid
 from typing import Any
 
-from src.agents.base import AgentBase, AgentResult, AgentRole, MessageBus
+from src.agents.base import AgentBase, AgentResult, AgentRole
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,6 @@ class CoordinatorAgent(AgentBase[dict, dict]):
         super().__init__("coordinator", AgentRole.COORDINATOR, config)
         self.agents = {agent.name: agent for agent in agents}
         self.agent_order = [a.name for a in agents]
-        self.message_bus = MessageBus()
 
         # Budget tracker for LLM calls
         self.llm_call_budget = config.get("llm_call_budget", 50) if config else 50

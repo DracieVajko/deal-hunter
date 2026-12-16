@@ -155,10 +155,6 @@ def has_update(*args: Any, **kwargs: Any) -> bool:
     return bool(check_for_updates(*args, **kwargs).update_available)
 
 
-def is_update_available(*args: Any, **kwargs: Any) -> bool:
-    return has_update(*args, **kwargs)
-
-
 def _ensure_clean_or_stash(root: Path, stash: bool) -> tuple[bool, str]:
     cp = _git(root, "status", "--porcelain")
     dirty = (cp.stdout or "").strip()
@@ -184,10 +180,6 @@ def update_from_github(
     root = get_repo_root(repo_dir)
     result = check_for_updates(root, branch, remote)
     result.details = {"install_deps": install_deps, "stash": stash}
-
-    if not result.success and result.error and "Unable to reach" in (result.error or ""):
-        # allow proceeding to pull anyway
-        pass
 
     if not result.update_available and result.current_commit and result.latest_commit:
         result.message = "Already up to date."
@@ -244,18 +236,6 @@ def update_from_github(
     return result
 
 
-def pull_updates(*args: Any, **kwargs: Any) -> UpdateResult:
-    return update_from_github(*args, **kwargs)
-
-
-def perform_update(*args: Any, **kwargs: Any) -> UpdateResult:
-    return update_from_github(*args, **kwargs)
-
-
-def auto_update(*args: Any, **kwargs: Any) -> UpdateResult:
-    return update_from_github(*args, **kwargs)
-
-
 class GitHubUpdater:
     """Object-oriented wrapper around the module functions."""
 
@@ -283,31 +263,13 @@ class GitHubUpdater:
         kwargs.setdefault("repo_dir", self.repo_dir)
         return update_from_github(**kwargs)
 
-    # aliases
-    check = check_for_updates
-    pull = update
-    run = update
-
-
-# Back-compat alias names
-Updater = GitHubUpdater
-AutoUpdater = GitHubUpdater
-AutoUpdate = GitHubUpdater
-
 
 __all__ = [
     "UpdateResult",
     "GitHubUpdater",
-    "Updater",
-    "AutoUpdater",
-    "AutoUpdate",
     "check_for_updates",
     "has_update",
-    "is_update_available",
     "update_from_github",
-    "pull_updates",
-    "perform_update",
-    "auto_update",
     "current_commit",
     "remote_commit",
     "get_repo_root",

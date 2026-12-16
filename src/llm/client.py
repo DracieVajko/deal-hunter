@@ -612,7 +612,7 @@ class LLMClient:
         # Try local LLMs first, but only when the backend is free.
         our_models = {getattr(model, "model", "") for model in self.llm_config.local}
         if self._coordinator is not None:
-            safe, reason = self._coordinator.acquire(our_models)
+            safe, reason = self._coordinator.check_policy(our_models)
             if not safe:
                 logger.info("Skipping local LLMs: %s", reason)
                 self.llm_config.local = []

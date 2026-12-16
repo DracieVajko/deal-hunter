@@ -245,7 +245,7 @@ class LocalModelCoordinator:
                     foreign.append(m)
         return foreign
 
-    def acquire(self, our_models: set[str]) -> tuple[bool, str]:
+    def check_policy(self, our_models: set[str]) -> tuple[bool, str]:
         """Return (safe_to_load_local, reason).
 
         ``safe`` False means: do not send a local request, fall through to

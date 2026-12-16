@@ -1,6 +1,6 @@
 """Agents package - re-exports for backward compatibility."""
 
-from src.agents.base import AgentBase, AgentMessage, AgentResult, AgentRole, AgentStatus, MessageBus
+from src.agents.base import AgentBase, AgentResult, AgentRole, AgentStatus
 from src.agents.coordinator import CoordinatorAgent
 from src.agents.expertise.domain_expert import DomainExpertAgent
 from src.agents.expertise.latest_tech_tracker import LatestTechTrackerAgent
@@ -12,11 +12,9 @@ from src.agents.synthesis.recommendation import RecommendationAgent
 
 __all__ = [
     "AgentBase",
-    "AgentMessage",
     "AgentResult",
     "AgentRole",
     "AgentStatus",
-    "MessageBus",
     "CoordinatorAgent",
     "QueryExpansionAgent",
     "SiteSelectionAgent",

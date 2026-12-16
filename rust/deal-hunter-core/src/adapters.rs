@@ -109,9 +109,32 @@ impl BaseAdapter {
     }
 
     fn extract_vram(&self, title: &str) -> Option<u32> {
+        let t = title.to_lowercase();
+
+        // 1) Explicit GPU-memory markers always win ("12GB GDDR6", "8 GB VRAM").
+        if let Ok(re) = Regex::new(r"(?i)(\d+)\s*gb\s*(?:gddr\d?|vram|graphics memory|grafickej? pam[äa]ti)") {
+            if let Some(cap) = re.captures(&t) {
+                return cap.get(1)?.as_str().parse().ok();
+            }
+        }
+
+        // 2) Generic "N GB" is only trusted on GPU-looking titles with no
+        //    system-memory/storage context, and only for plausible VRAM sizes.
+        let looks_gpu = ["rtx", "gtx", "rx ", "radeon", "geforce", "quadro", "arc a", "gpu", "grafick"]
+            .iter().any(|k| t.contains(k));
+        if !looks_gpu {
+            return None;
+        }
+        let has_system_context = Regex::new(r"(?i)\b(ram|ddr[45]|ssd|hdd|nvme|riser|kabel|cable|halter|holder|adapter|notebook|laptop)\b")
+            .map(|re| re.is_match(&t)).unwrap_or(false);
+        if has_system_context {
+            return None;
+        }
+        let plausible = [2u32, 3, 4, 6, 8, 10, 11, 12, 16, 20, 24, 32, 48];
         let re = Regex::new(r"(?i)(\d+)\s*gb").ok()?;
-        re.captures_iter(title)
-            .filter_map(|cap| cap.get(1)?.as_str().parse().ok())
+        re.captures_iter(&t)
+            .filter_map(|cap| cap.get(1)?.as_str().parse::<u32>().ok())
+            .filter(|v| plausible.contains(v))
             .max()
     }
 

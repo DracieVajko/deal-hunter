@@ -332,6 +332,27 @@ impl SearchEngine {
             // Title relevance (keyword matching)
             let title_lower = deal.title.to_lowercase();
 
+            // Hard exclusions for electronics searches: accessories sold as the
+            // product (riser cables, fans, brackets) and broken "for parts" units.
+            // Only drop accessories when the query itself is not asking for one.
+            if matches!(request.filters.category, Some(crate::models::Category::Electronics)) {
+                let query_lower = request.prompt.to_lowercase();
+                let accessory = ["riser", "kabel", "cable", "halter", "holder", "držiak", "drziak",
+                    "bracket", "adapter", "redukcia", "ventilátor", "ventilator", "fan ", "chladič",
+                    "chladic", "cooler", "heatsink", "waterblock", "vodník", "vodni", "backplate",
+                    "stojan", "podstavec", "predlžovačka", "predlzovacka"];
+                let broken = ["na diely", "nefunkč", "nefunguje", "broken", "defekt", "poškoden",
+                    "poskoden", "na díly", "bastel", "parts only"];
+                let is_accessory = accessory.iter().any(|w| title_lower.contains(w));
+                let query_wants_accessory = accessory.iter().any(|w| query_lower.contains(w));
+                let is_broken = broken.iter().any(|w| title_lower.contains(w));
+                if (is_accessory && !query_wants_accessory) || is_broken {
+                    deal.metadata.insert("filtered_out".to_string(), serde_json::json!(
+                        if is_broken { "broken / for parts" } else { "accessory, not the product" }
+                    ));
+                }
+            }
+
             // Near misses matched only after relaxing the filters
             if deal.metadata.get("near_miss").and_then(|v| v.as_bool()).unwrap_or(false) {
                 score -= 0.3;
@@ -418,6 +439,9 @@ impl SearchEngine {
                 .partial_cmp(&a.relevance_score.unwrap_or(0.0))
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
+
+        // Drop accessory / broken listings flagged above
+        deals.retain(|d| !d.metadata.contains_key("filtered_out"));
 
         // Drop listings that share no keyword with the query (padding winners is worse than fewer)
         let prompt_lower = request.prompt.to_lowercase();

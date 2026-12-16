@@ -912,6 +912,8 @@ async def _search_async(
 ):
     config = _load_config()
     config.search.winners_count = winners
+    config.search.pages_per_site = max_pages
+    config.browser.headless = headless
     if country:
         config.search.user_country = country.upper()
     if max_sites is not None:

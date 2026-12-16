@@ -1,7 +1,7 @@
 //! Configuration management
 
 use serde::{Deserialize, Serialize};
-use serde_yaml;
+use serde_yaml_ng;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use crate::models::*;
@@ -526,12 +526,12 @@ fn default_websites() -> Vec<SiteConfig> {
 impl AppConfig {
     pub fn load_from_file(path: &PathBuf) -> Result<Self> {
         let content = std::fs::read_to_string(path)?;
-        let config: AppConfig = serde_yaml::from_str(&content)?;
+        let config: AppConfig = serde_yaml_ng::from_str(&content)?;
         Ok(config)
     }
 
     pub fn save_to_file(&self, path: &PathBuf) -> Result<()> {
-        let content = serde_yaml::to_string(self)?;
+        let content = serde_yaml_ng::to_string(self)?;
         std::fs::write(path, content)?;
         Ok(())
     }

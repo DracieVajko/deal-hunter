@@ -4,7 +4,7 @@
 # Core dependencies
 playwright>=1.64.1
 pydantic>=2.14.4
-typer>=0.27.3
+typer>=0.29.3
 requests>=2.34.2
 pyyaml
 aiohttp
@@ -12,12 +12,12 @@ python-dotenv>=1.2.4
 
 # Security floors for transitive dependencies (OSV-Scanner, 2026-12):
 # certifi bundled compromised emSign roots; idna bypassed the CVE-2024-3651 fix.
-certifi>=2026.10.18
-idna>=3.15
+certifi>=2026.11.20
+idna>=3.22
 
 # Testing dependencies
 pytest>=8.0.0
-pytest-cov>=5.0.0
+pytest-cov>=7.1.0
 pytest-asyncio
 
 # Development tools

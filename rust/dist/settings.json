@@ -1,0 +1,50 @@
+{
+  "_comment": "Paste this array into mcpApps.host.settings in ghost.json. Field ids match PluginSettings in deal-hunter-core/src/plugin.rs.",
+  "settings": [
+    { "id": "min_alternatives", "title": "Alternatives shown", "type": "number", "default": 3, "min": 1, "max": 10,
+      "hint": "How many ranked alternatives a search returns by default." },
+    { "id": "explain", "title": "Explain picks", "type": "boolean", "default": true,
+      "hint": "Attach why a deal was chosen, plus its pros and cons." },
+    { "id": "country", "title": "Preferred country", "type": "string", "default": "SK",
+      "options": [
+        { "label": "Slovakia", "value": "SK" },
+        { "label": "Czechia", "value": "CZ" },
+        { "label": "Germany", "value": "DE" },
+        { "label": "Europe (any)", "value": "EU" }
+      ],
+      "hint": "Ordered first, not exclusive: other marketplaces still contribute alternatives." },
+    { "id": "display_currency", "title": "Display currency", "type": "string", "default": "EUR",
+      "options": [
+        { "label": "EUR (€)", "value": "EUR" },
+        { "label": "CZK (Kč)", "value": "CZK" }
+      ],
+      "hint": "Prices are compared in EUR internally; this only changes display." },
+    { "id": "max_sites", "title": "Maximum marketplaces", "type": "number", "default": 0, "min": 0, "max": 12,
+      "hint": "0 = no limit." },
+    { "id": "pages_per_site", "title": "Pages per marketplace", "type": "number", "default": 3, "min": 1, "max": 10 },
+    { "id": "max_rounds", "title": "Search rounds", "type": "number", "default": 3, "min": 1, "max": 5,
+      "hint": "Extra rounds retry with a broader query when too few alternatives match." },
+    { "id": "condition_default", "title": "Default condition", "type": "string", "default": "any",
+      "options": [
+        { "label": "Any", "value": "any" },
+        { "label": "Used", "value": "used" },
+        { "label": "New", "value": "new" },
+        { "label": "Refurbished", "value": "refurbished" },
+        { "label": "Marketplace", "value": "marketplace" }
+      ] },
+    { "id": "browser_headless", "title": "Browser mode", "type": "string", "default": "headless",
+      "options": [
+        { "label": "Headless (hidden)", "value": "headless" },
+        { "label": "Visible window", "value": "visible" }
+      ],
+      "hint": "Needed for marketplaces that require a logged-in browser." },
+    { "id": "cdp_endpoint", "title": "CDP endpoint", "type": "string", "default": "http://127.0.0.1:9222",
+      "maxLength": 200,
+      "hint": "Attach to an already running Chrome instead of launching one." },
+    { "id": "alerts_days", "title": "Alert window (days)", "type": "number", "default": 7, "min": 1, "max": 90 },
+    { "id": "alerts_threshold_pct", "title": "Alert threshold (%)", "type": "number", "default": 5, "min": 0, "max": 100 },
+    { "id": "watchlist_alert_pct", "title": "Watchlist alert (%)", "type": "number", "default": 5, "min": 0, "max": 100 },
+    { "id": "search_limit", "title": "History page size", "type": "number", "default": 20, "min": 1, "max": 200 },
+    { "id": "prune_after_days", "title": "Keep history (days)", "type": "number", "default": 30, "min": 1, "max": 365 }
+  ]
+}

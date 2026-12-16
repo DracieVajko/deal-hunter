@@ -106,3 +106,4 @@ flows/
 
 # Desloppify scorecard export
 /scorecard.png
+artifacts/

@@ -96,6 +96,27 @@ _PAGE_STYLE = """
   .breadcrumb { color: #6e6e73; font-size: 13px; margin-bottom: 16px; }
   .breadcrumb a { color: #005cbf; text-decoration: none; }
   .breadcrumb a:hover { text-decoration: underline; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1c1c1e; color: #f5f5f7; }
+  table { background: #2c2c2e; box-shadow: none; }
+  th { background: #3a3a3c; color: #d1d1d6; }
+  td { border-bottom-color: #3a3a3c; }
+  tr:hover { background: #38383a; }
+  .subtitle, .condition, .domain, .breadcrumb, .spec-label, .empty { color: #a1a1a6; }
+  .price { color: #f5f5f7; }
+  .pros-cons ul { color: #f5f5f7; }
+  .spec { background: #2c2c2e; }
+  .nav-link, .links a, .breadcrumb a { color: #64a8ff; }
+  .effective { color: #64a8ff; }
+  .score.buy { color: #7ee2a0; }
+  .score.watch { color: #ffc46b; }
+  .score.skip { color: #ff8a80; }
+  .verdict.buy { background: #17351f; color: #7ee2a0; }
+  .verdict.watch { background: #3d2a10; color: #ffc46b; }
+  .verdict.skip { background: #3d1614; color: #ff8a80; }
+  .badge.inactive { background: #3a3a3c; color: #d1d1d6; }
+  .alert { background: #3d2a10; border-left-color: #ffc46b; }
+}
 </style>
 """
 
@@ -131,6 +152,7 @@ def _index_page(runs: list[SearchRun]) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
 <title>Auto Deal Searcher — Results</title>
 {_PAGE_STYLE}
 </head>

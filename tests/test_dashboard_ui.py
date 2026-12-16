@@ -1,8 +1,9 @@
 """Browser-level tests for the dashboard (Playwright + axe).
 
-These run only when Playwright and a Chromium build are available; CI without
+Run only when Playwright and a browser build are available; CI without
 browsers skips them. They cover the two real screens (index, run detail), the
-empty state, and escaping of marketplace-controlled text.
+empty state, escaping of marketplace-controlled text, accessibility in light
+and dark mode, and run on every installed engine.
 """
 
 from __future__ import annotations
@@ -14,6 +15,8 @@ import pytest
 
 playwright_api = pytest.importorskip("playwright.sync_api")
 from src.dashboard.app import create_server  # noqa: E402
+
+BROWSERS = ("chromium", "firefox", "webkit")
 
 
 def _seed(results_dir):
@@ -48,21 +51,21 @@ def server(tmp_path):
     results = tmp_path / "results"
     _seed(results)
     srv = create_server(0, str(results))
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()
     srv.server_close()
 
 
-@pytest.fixture()
-def page():
+@pytest.fixture(params=BROWSERS)
+def page(request):
     with playwright_api.sync_playwright() as p:
         try:
-            browser = p.chromium.launch()
-        except Exception as exc:  # no browser build installed
-            pytest.skip(f"chromium unavailable: {exc}")
+            browser = getattr(p, request.param).launch()
+        except Exception as exc:  # engine not installed
+            pytest.skip(f"{request.param} unavailable: {exc}")
         pg = browser.new_page()
+        pg.browser_name = request.param
         yield pg
         browser.close()
 
@@ -93,13 +96,34 @@ def test_javascript_url_is_not_rendered_as_link_scheme(server, page):
     assert not any(h.lower().startswith("javascript:") for h in hrefs), hrefs
 
 
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_accessibility_has_no_axe_violations(server, page, scheme):
+    axe_mod = pytest.importorskip("axe_playwright_python.sync_playwright")
+    page.emulate_media(color_scheme=scheme)
+    for path in ("/", "/run/20261215_120000/rtx-3060"):
+        page.goto(server + path)
+        result = axe_mod.Axe().run(page)
+        violations = result.response.get("violations", [])
+        assert not violations, [(v["id"], len(v.get("nodes", []))) for v in violations]
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+def test_dark_mode_switches_background(server, page, scheme):
+    page.emulate_media(color_scheme=scheme)
+    page.goto(server + "/")
+    bg = page.eval_on_selector("body", "el => getComputedStyle(el).backgroundColor")
+    if scheme == "dark":
+        assert bg == "rgb(28, 28, 30)", bg
+    else:
+        assert bg == "rgb(245, 245, 247)", bg
+
+
 def test_empty_state(tmp_path, page):
     srv = create_server(0, str(tmp_path / "nothing"))
-    thread = threading.Thread(target=srv.serve_forever, daemon=True)
-    thread.start()
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         page.goto(f"http://127.0.0.1:{srv.server_address[1]}/")
-        assert page.inner_text("body").strip()
+        assert "No search results found" in page.inner_text("body")
     finally:
         srv.shutdown()
         srv.server_close()

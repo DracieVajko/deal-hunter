@@ -266,19 +266,22 @@ impl AiConfigExtractor {
     }
 
     fn detect_country(prompt: &str) -> Option<String> {
-        if prompt.contains("sk") || prompt.contains("slovak") || prompt.contains("bratislava") {
-            Some("SK".to_string())
-        } else if prompt.contains("cz") || prompt.contains("czech") || prompt.contains("prague") || prompt.contains("praha") {
-            Some("CZ".to_string())
-        } else if prompt.contains("de") || prompt.contains("german") || prompt.contains("deutschland") || prompt.contains("berlin") || prompt.contains("munich") {
-            Some("DE".to_string())
-        } else if prompt.contains("eu") || prompt.contains("europe") {
-            Some("EU".to_string())
-        } else if prompt.contains("us") || prompt.contains("usa") || prompt.contains("america") {
-            Some("US".to_string())
-        } else {
-            Some("EU".to_string())
+        // Whole words only: "under" or "video" must not be read as "DE".
+        let hints: [(&str, &str); 5] = [
+            ("SK", r"\b(sk|slovensko|slovakia|bratislava|kosice|košice)\b"),
+            ("CZ", r"\b(cz|czech|czechia|prague|praha|brno)\b"),
+            ("DE", r"\b(de|germany|deutschland|berlin|munich|münchen)\b"),
+            ("US", r"\b(us|usa|america)\b"),
+            ("EU", r"\b(eu|europe|europa)\b"),
+        ];
+        for (code, pattern) in hints {
+            if let Ok(re) = Regex::new(pattern) {
+                if re.is_match(prompt) {
+                    return Some(code.to_string());
+                }
+            }
         }
+        None
     }
 
     fn determine_strategy(prompt: &str, spec_count: usize) -> SearchStrategy {
@@ -363,6 +366,15 @@ pub fn derive_query(prompt: &str) -> String {
             q = re.replace_all(&q, " ").to_string();
         }
     }
+    // Requirement clauses ("with at least 8GB VRAM", "must have ...") add words
+    // that marketplaces treat as mandatory keywords - drop them.
+    for pat in [r"(?i)\s+(?:with|must|should|at least|that has)\b.*$",
+                r"(?i)\s+for\s+(?:ai|gaming|work|home|office)\b.*$"] {
+        if let Ok(re) = Regex::new(pat) {
+            q = re.replace(&q, "").to_string();
+        }
+    }
+
     // Collapse punctuation left behind by removed phrases: "a, , b" -> "a, b".
     let mut q = q.split_whitespace().collect::<Vec<_>>().join(" ");
     if let Ok(re) = Regex::new(r"\s*,\s*(?:,\s*)+") { q = re.replace_all(&q, ", ").to_string(); }

@@ -197,15 +197,22 @@ impl SearchEngine {
             }
         }
 
-        // Country is a preference, not a hard filter: dropping foreign sites reduced
-        // the number of alternatives for no good reason.
-        let preferred = request.country.clone()
+        // Country: same-country and neutral EU sites first; when a concrete
+        // market is known, foreign shops (e.g. Amazon DE for a SK search) are
+        // dropped entirely. "EU" keeps everything.
+        let explicit = request.country.clone()
             .or_else(|| request.filters.country.clone())
-            .or_else(|| request.filters.extra.get("country").cloned())
+            .or_else(|| request.filters.extra.get("country").cloned());
+        let preferred = explicit.clone()
             .unwrap_or_else(|| self.config.search.user_country.clone());
         sites.sort_by_key(|s| {
             if s.country == preferred { 0 } else if s.country == "EU" { 1 } else { 2 }
         });
+        let concrete = matches!(explicit.as_deref(), Some(c) if c != "EU")
+            || explicit.is_none(); // no explicit market: use the user's country
+        if concrete && preferred != "EU" && !preferred.is_empty() {
+            sites.retain(|s| s.country == preferred || s.country == "EU");
+        }
 
         // Limit number of sites
         if let Some(max_sites) = request.max_sites {
@@ -446,7 +453,9 @@ impl SearchEngine {
         // Drop listings that share no keyword with the query (padding winners is worse than fewer)
         let prompt_lower = request.prompt.to_lowercase();
         let keywords: Vec<&str> = prompt_lower.split_whitespace().filter(|k| k.len() > 2).collect();
-        if !keywords.is_empty() {
+        // A single keyword is too weak a signal (and synonyms like "GPU" vs
+        // "grafická karta" would drop every listing), so only gate on 2+.
+        if keywords.len() >= 2 {
             deals.retain(|d| {
                 let t = d.title.to_lowercase();
                 keywords.iter().any(|k| t.contains(k))

@@ -76,3 +76,48 @@ def test_get_run_missing(tmp_path):
 def test_list_runs_missing_directory(tmp_path):
     store = ResultsStore(tmp_path / "nonexistent")
     assert store.list_runs() == []
+
+
+def test_run_path_wildcards_are_rejected():
+    """URL segments reach a glob pattern - wildcards and traversal must 404."""
+    import threading
+    import urllib.error
+    import urllib.request
+
+    from src.dashboard.app import create_server
+
+    srv = create_server(0, "results")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    try:
+        for path in ("/run/20261215_120000/*", "/run/20261215_120000/[a-z]*",
+                     "/run/../../etc/passwd", "/run/20261215_120000/.."):
+            try:
+                urllib.request.urlopen(base + path, timeout=5)
+                status = 200
+            except urllib.error.HTTPError as exc:
+                status = exc.code
+            assert status == 404, f"{path} returned {status}"
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_security_headers_present():
+    import threading
+    import urllib.request
+
+    from src.dashboard.app import create_server
+
+    srv = create_server(0, "results")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{srv.server_address[1]}/", timeout=5) as resp:
+            headers = resp.headers
+            assert "default-src 'none'" in headers["Content-Security-Policy"]
+            assert headers["X-Content-Type-Options"] == "nosniff"
+            assert headers["X-Frame-Options"] == "DENY"
+            assert "Python/" not in headers["Server"]
+    finally:
+        srv.shutdown()
+        srv.server_close()

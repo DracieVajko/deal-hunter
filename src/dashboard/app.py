@@ -8,6 +8,7 @@ frameworks.
 from __future__ import annotations
 
 import html
+import re
 import logging
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -18,6 +19,27 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_PORT = 8765
 DEFAULT_RESULTS_DIR = "results"
+
+_SAFE_SCHEMES = ("http://", "https://")
+_RUN_TIMESTAMP_RE = re.compile(r"^\d{8}_\d{6}$")
+_RUN_SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+
+
+def _safe_href(url: str) -> str | None:
+    """Return *url* only when it is a plain http(s) link.
+
+    Marketplace-controlled values reach the dashboard, so ``javascript:``,
+    ``data:`` and similar schemes must never become clickable anchors.
+    """
+    candidate = (url or "").strip()
+    if candidate.lower().startswith(_SAFE_SCHEMES):
+        return html.escape(candidate, quote=True)
+    return None
+
+
+def _run_href(timestamp: str, slug: str) -> str:
+    """URL-quote the run path segments taken from file names."""
+    return f"/run/{urllib.parse.quote(timestamp, safe='')}/{urllib.parse.quote(slug, safe='')}"
 
 
 # ---------------------------------------------------------------------------
@@ -31,38 +53,38 @@ _PAGE_STYLE = """
   header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
   h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -0.5px; }
   h2 { font-size: 18px; font-weight: 600; margin: 24px 0 12px; }
-  .subtitle { color: #86868b; font-size: 14px; }
+  .subtitle { color: #6e6e73; font-size: 14px; }
   table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 24px; }
-  th { text-align: left; padding: 12px 16px; font-weight: 600; font-size: 13px; color: #86868b; text-transform: uppercase; letter-spacing: 0.5px; background: #f9f9f9; }
+  th { text-align: left; padding: 12px 16px; font-weight: 600; font-size: 13px; color: #6e6e73; text-transform: uppercase; letter-spacing: 0.5px; background: #f9f9f9; }
   td { padding: 12px 16px; font-size: 14px; border-bottom: 1px solid #f2f2f7; }
   tr:last-child td { border-bottom: none; }
   tr:hover { background: #fafafa; }
   .price { font-weight: 600; color: #1d1d1f; }
   .effective { color: #0071e3; font-weight: 600; }
   .score { font-weight: 600; }
-  .score.buy { color: #34c759; }
-  .score.watch { color: #ff9f0a; }
-  .score.skip { color: #ff3b30; }
+  .score.buy { color: #1e6b34; }
+  .score.watch { color: #8a4b00; }
+  .score.skip { color: #a4161a; }
   .verdict { font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 6px; display: inline-block; }
-  .verdict.buy { background: #e6f4ea; color: #34c759; }
-  .verdict.watch { background: #fdf0e0; color: #ff9f0a; }
-  .verdict.skip { background: #fee2e2; color: #ff3b30; }
-  .condition { font-size: 12px; color: #86868b; text-transform: uppercase; letter-spacing: 0.5px; }
-  .domain { font-size: 12px; color: #86868b; }
-  .links a { margin-right: 12px; color: #0071e3; text-decoration: none; font-size: 13px; }
+  .verdict.buy { background: #e6f4ea; color: #1e6b34; }
+  .verdict.watch { background: #fdf0e0; color: #8a4b00; }
+  .verdict.skip { background: #fee2e2; color: #a4161a; }
+  .condition { font-size: 12px; color: #6e6e73; text-transform: uppercase; letter-spacing: 0.5px; }
+  .domain { font-size: 12px; color: #6e6e73; }
+  .links a { margin-right: 12px; color: #005cbf; text-decoration: none; font-size: 13px; }
   .links a:hover { text-decoration: underline; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; }
   .badge.active { background: #e6f4ea; color: #34c759; }
-  .badge.inactive { background: #f2f2f7; color: #86868b; }
+  .badge.inactive { background: #f2f2f7; color: #6e6e73; }
   .empty { text-align: center; padding: 60px 24px; color: #86868b; }
   .empty h2 { margin-bottom: 8px; }
-  .nav-link { color: #0071e3; text-decoration: none; font-size: 14px; }
+  .nav-link { color: #005cbf; text-decoration: none; font-size: 14px; }
   .nav-link:hover { text-decoration: underline; }
   .alert { background: #fdf0e0; border-left: 4px solid #ff9f0a; padding: 12px 16px; margin-bottom: 16px; border-radius: 0 8px 8px 0; }
   .alert-title { font-weight: 600; margin-bottom: 4px; }
   .specs-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
   .spec { background: #f9f9f9; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
-  .spec-label { color: #86868b; }
+  .spec-label { color: #6e6e73; }
   .spec-value { font-weight: 600; }
   .pros-cons { display: flex; gap: 24px; margin-top: 16px; }
   .pros-cons > div { flex: 1; }
@@ -71,11 +93,18 @@ _PAGE_STYLE = """
   .pros-cons .cons h4 { color: #ff3b30; }
   .pros-cons ul { margin: 0; padding-left: 18px; color: #1d1d1f; }
   .pros-cons li { margin-bottom: 6px; font-size: 14px; }
-  .breadcrumb { color: #86868b; font-size: 13px; margin-bottom: 16px; }
-  .breadcrumb a { color: #0071e3; text-decoration: none; }
+  .breadcrumb { color: #6e6e73; font-size: 13px; margin-bottom: 16px; }
+  .breadcrumb a { color: #005cbf; text-decoration: none; }
   .breadcrumb a:hover { text-decoration: underline; }
 </style>
 """
+
+
+def _deal_link(deal) -> str:
+    href = _safe_href(deal.url)
+    if href is None:
+        return '<span class="domain">no link</span>'
+    return f'<a href="{href}" class="nav-link" target="_blank" rel="noopener">Open &rarr;</a>'
 
 
 def _index_page(runs: list[SearchRun]) -> str:
@@ -90,11 +119,11 @@ def _index_page(runs: list[SearchRun]) -> str:
         for r in runs:
             rows += f"""
             <tr>
-                <td><a href="/run/{r.timestamp}/{r.slug}">{html.escape(r.prompt[:60])}{'…' if len(r.prompt) > 60 else ''}</a></td>
+                <td><a href="{_run_href(r.timestamp, r.slug)}">{html.escape(r.prompt[:60])}{'…' if len(r.prompt) > 60 else ''}</a></td>
                 <td><span class="condition">{r.timestamp}</span></td>
                 <td>{r.deal_count}</td>
                 <td>{r.filtered_out_count}</td>
-                <td><a href="/run/{r.timestamp}/{r.slug}" class="nav-link">View &rarr;</a></td>
+                <td><a href="{_run_href(r.timestamp, r.slug)}" class="nav-link">View &rarr;</a></td>
             </tr>
             """
 
@@ -111,16 +140,18 @@ def _index_page(runs: list[SearchRun]) -> str:
 <h1>Auto Deal Searcher</h1>
 <span class="subtitle">Search results dashboard &middot; {len(runs)} run{'s' if len(runs) != 1 else ''}</span>
 </header>
+<main>
 
 <h2>Search runs</h2>
 <table>
 <thead>
-<tr><th>Prompt</th><th>Date</th><th>Deals</th><th>Filtered out</th><th></th></tr>
+<tr><th>Prompt</th><th>Date</th><th>Deals</th><th>Filtered out</th><th>Actions</th></tr>
 </thead>
 <tbody>{rows}</tbody>
 </table>
 
 <p class="subtitle">Tip: click a deal title in a run to see its full details, specs, and price breakdown.</p>
+</main>
 </div>
 </body>
 </html>"""
@@ -141,7 +172,7 @@ def _detail_page(run: SearchRun) -> str:
                 <td><span class="price">{d.effective_price_eur:.2f} €</span><span class="domain" title="Listed {d.price_eur:.2f} EUR"> ({d.price_eur:.2f} € listed)</span></td>
                 <td><span class="score {verdict_class}">{d.score:.0f}</span></td>
                 <td><span class="verdict {verdict_class}">{d.verdict.title()}</span></td>
-                <td><a href="{html.escape(d.url)}" class="nav-link" target="_blank" rel="noopener">Open &rarr;</a></td>
+                <td>{_deal_link(d)}</td>
             </tr>
             """
 
@@ -175,9 +206,11 @@ def _detail_page(run: SearchRun) -> str:
 </head>
 <body>
 <div class="container">
+<header>
 <div class="breadcrumb"><a href="/" class="nav-link">&larr; Back to results</a> &middot; {html.escape(run.prompt)}</div>
-
-<h2>{html.escape(run.prompt)}</h2>
+<h1>{html.escape(run.prompt)}</h1>
+</header>
+<main>
 <p class="subtitle">{run.deal_count} deal{'s' if run.deal_count != 1 else ''} found &middot; {run.filtered_out_count} filtered out &middot; {run.site_count} site{'s' if run.site_count != 1 else ''} searched &middot; {run.timestamp}</p>
 
 {alert_rows if alert_rows else ''}
@@ -193,7 +226,8 @@ def _detail_page(run: SearchRun) -> str:
 <h2>Details</h2>
 {deal_details}
 
-<p class="subtitle">Generated {run.generated_at}. View source: <a href="{html.escape(str(run.path))}" class="nav-link">{run.path.name}</a></p>
+<p class="subtitle">Generated {html.escape(run.generated_at)}. Source file: {html.escape(run.path.name)}</p>
+</main>
 </div>
 </body>
 </html>"""
@@ -203,6 +237,7 @@ class Handler(BaseHTTPRequestHandler):
     """HTTP request handler for the dashboard."""
 
     server_version = "AutoDealSearcher/1.0"
+    sys_version = ""
 
     def __init__(self, *args, store: ResultsStore, **kwargs):
         self.store = store
@@ -211,11 +246,22 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         logger.info("%s - %s", self.address_string(), fmt % args)
 
+    def _security_headers(self):
+        # The dashboard renders no scripts; a strict CSP keeps injected
+        # marketplace text from ever becoming executable.
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; img-src https: data:; "
+                         "base-uri 'none'; form-action 'none'")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+
     def _send_html(self, html_str: str, status: int = 200):
         body = html_str.encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self._security_headers()
         self.end_headers()
         self.wfile.write(body)
 
@@ -241,6 +287,11 @@ class Handler(BaseHTTPRequestHandler):
             if len(parts) >= 4:
                 timestamp = parts[2]
                 slug = parts[3]
+                # These come from the URL and are interpolated into a glob
+                # pattern, so only accept the exact shapes produced by results files.
+                if not _RUN_TIMESTAMP_RE.match(timestamp) or not _RUN_SLUG_RE.match(slug):
+                    self.send_error(404)
+                    return
                 run = self.store.get_run(timestamp, slug)
                 if run is not None:
                     self._send_html(_detail_page(run))
@@ -257,15 +308,21 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(b"Not found")
 
 
-def run_server(port: int = DEFAULT_PORT, results_dir: str = DEFAULT_RESULTS_DIR):
-    """Start the dashboard HTTP server on *port* serving *results_dir*."""
+def create_server(port: int = DEFAULT_PORT, results_dir: str = DEFAULT_RESULTS_DIR) -> ThreadingHTTPServer:
+    """Build (but do not start) the dashboard server. Port 0 picks a free port."""
     store = ResultsStore(results_dir)
 
     def handler(*args, **kwargs):
         Handler(*args, store=store, **kwargs)
 
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    logger.info("Dashboard server listening on http://127.0.0.1:%d (results: %s)", port, results_dir)
+    return ThreadingHTTPServer(("127.0.0.1", port), handler)
+
+
+def run_server(port: int = DEFAULT_PORT, results_dir: str = DEFAULT_RESULTS_DIR):
+    """Start the dashboard HTTP server on *port* serving *results_dir*."""
+    server = create_server(port, results_dir)
+    logger.info("Dashboard server listening on http://127.0.0.1:%d (results: %s)",
+                server.server_address[1], results_dir)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

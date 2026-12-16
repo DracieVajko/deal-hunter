@@ -43,6 +43,7 @@ from src.scheduler import file_jobs
 
 from src.config import load_config
 from src.scheduler.plan import compute_next_run
+from src.scheduler.tasks import install_schedule, uninstall_schedule
 from src.scheduler.queue import RunQueue
 from src.scheduler.service import SchedulerService
 from src.storage.manager import StorageManager
@@ -414,3 +415,18 @@ def schedule_uninstall_startup():
 
     uninstall_startup()
     typer.echo("Registráciu monitora zrušené.")
+
+
+@schedule_app.command("install")
+def schedule_install():
+    """Inštalovať geplánované hľadania pre všetky povinné úlohy v config.schedule.tasks."""
+    config = load_config()
+    install_schedule(config)
+    typer.echo("Plánované úlohy inštalované.")
+
+
+@schedule_app.command("uninstall")
+def schedule_uninstall():
+    """Odstrániť všetky geplánované hľadania (Windows Task Scheduler / cron)."""
+    uninstall_schedule()
+    typer.echo("Plánované úlohy odinštalované.")

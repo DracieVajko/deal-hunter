@@ -55,5 +55,5 @@ python -m src.cli run --prompt-file prompts/auto.yaml
 python -m src.cli run --prompt "DJI drone under 350 euros" --condition refurbished --category electronics
 
 # Install scheduled tasks (runs at configured times)
-python -m src.cli schedule-install
+python -m src.cli schedule install
 ```

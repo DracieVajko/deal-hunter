@@ -8,4 +8,4 @@
 $repoRoot = Split-Path -Parent $PSScriptRoot
 cd $repoRoot
 
-python -m src.cli schedule-uninstall
+python -m src.cli schedule uninstall

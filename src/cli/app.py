@@ -750,17 +750,31 @@ def login_sites():
     typer.echo("Verify with:  python scripts/login.py --site <id> --check")
 
 
-@app.command()
+@app.command(hidden=True)
 def schedule_install():
-    """Install automated scheduled tasks (Windows Task Scheduler / cron)."""
+    """Install automated scheduled tasks (Windows Task Scheduler / cron).
+
+    Deprecated: use ``python -m src.cli schedule install`` instead.
+    """
+    typer.echo(
+        "DEPRECATED: `schedule-install` is legacy. Use `python -m src.cli schedule install`.",
+        err=True,
+    )
     config = _load_config()
     install_schedule(config)
     typer.echo("Scheduled tasks installed.")
 
 
-@app.command()
+@app.command(hidden=True)
 def schedule_uninstall():
-    """Remove automated scheduled tasks."""
+    """Remove automated scheduled tasks.
+
+    Deprecated: use ``python -m src.cli schedule uninstall`` instead.
+    """
+    typer.echo(
+        "DEPRECATED: `schedule-uninstall` is legacy. Use `python -m src.cli schedule uninstall`.",
+        err=True,
+    )
     uninstall_schedule()
     typer.echo("Scheduled tasks removed.")
 

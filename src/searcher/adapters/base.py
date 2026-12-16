@@ -15,21 +15,6 @@ class SiteBlockedError(RuntimeError):
     """Raised when a site serves an anti-bot / challenge page instead of results."""
 
 
-# Markers that indicate an interstitial rather than real search results.
-BLOCK_MARKERS = (
-    ("just a moment", "cloudflare challenge"),
-    ("testchallengepage", "cloudflare challenge"),
-    ("attention required", "cloudflare challenge"),
-    ("enable javascript and cookies to continue", "cloudflare challenge"),
-    ("checking your browser", "bot challenge"),
-    ("are you a robot", "captcha"),
-    ("something went wrong on our end", "ebay bot block"),
-    ("pardon our interruption", "bot block"),
-    ("unusual traffic", "rate limited"),
-    ("_____tmd_____", "aliExpress anti-bot challenge"),
-    ("x5secdata", "aliExpress anti-bot challenge"),
-)
-
 
 @dataclass
 class Deal:
@@ -170,18 +155,13 @@ class BaseAdapter(ABC):
         """Return a human-readable reason if the page is an anti-bot interstitial.
 
         Adapters call this right after navigation so a hard block fails fast
-        instead of waiting out the full selector timeout.
+        instead of waiting out the full selector timeout. Delegates to the
+        shared detector in :mod:`src.searcher.anti_bot` so adapters and the
+        Playwright searcher use one marker list and one unreadable-page policy.
         """
-        try:
-            url = (page.url or "").lower()
-            title = ((await page.title()) or "").lower()
-        except Exception:  # noqa: BLE001 - page may already be closed
-            return None
+        from src.searcher.anti_bot import detect_block as detect_anti_bot_block
 
-        for marker, reason in BLOCK_MARKERS:
-            if marker in title or marker in url:
-                return reason
-        return None
+        return await detect_anti_bot_block(page)
 
     def parse_price_with_currency(self, text: str) -> tuple[float, float, str] | None:
         """Parse *text* into ``(price_eur, original_amount, currency)``.

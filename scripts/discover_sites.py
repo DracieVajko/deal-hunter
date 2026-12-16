@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
-from src.searcher.adapters.base import BLOCK_MARKERS
+from src.searcher.anti_bot import BLOCK_MARKERS
 from src.searcher.filter_engine import FilterEngine
 from src.searcher.filters import SearchFilters
 from src.searcher.selectors import get_selectors

@@ -324,6 +324,11 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         with open(md_path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230
             handle.write(md_content)
 
+        # Optional exports (CSV/XLSX) must not abort the report, but their
+        # failures are collected and logged at warning level - the same
+        # visibility as the JSON/Markdown writes, which propagate.
+        export_failures: list[str] = []
+
         # CSV export (stdlib, no extra deps)
         csv_path = out_dir / f"{stem}.csv"
         try:
@@ -344,7 +349,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
                         "yes" if deal.url in top_picks else "no",
                     ])
         except Exception as exc:
-            logger.debug("CSV export failed: %s", exc)
+            export_failures.append(f"CSV export failed: {exc}")
 
         # Excel export (openpyxl, optional)
         try:
@@ -374,8 +379,15 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
             ws.column_dimensions["L"].width = 60
             xlsx_path = out_dir / f"{stem}.xlsx"
             wb.save(xlsx_path)
+        except ImportError as exc:
+            # openpyxl is an optional dependency; absence is a skip, not a
+            # failed export.
+            logger.debug("Excel export skipped: %s", exc)
         except Exception as exc:
-            logger.debug("Excel export failed: %s", exc)
+            export_failures.append(f"Excel export failed: {exc}")
+
+        for failure in export_failures:
+            logger.warning(failure)
 
         if filtered:
             logger.info(

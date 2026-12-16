@@ -24,17 +24,21 @@ USER_AGENTS = [
 ]
 
 # Markers that indicate an interstitial rather than real search results.
+# This is the single merged list used by both adapters and the Playwright
+# searcher (union of the former adapter and anti-bot lists). Cloudflare
+# interstitials are kept mapped to "cloudflare challenge".
 BLOCK_MARKERS = [
     ("just a moment", "cloudflare challenge"),
     ("checking your browser", "cloudflare challenge"),
     ("enable javascript and cookies", "cloudflare challenge"),
+    ("attention required", "cloudflare challenge"),
+    ("testchallengepage", "cloudflare challenge"),
     ("are you a robot", "captcha"),
     ("unusual traffic", "rate limited"),
-    ("attention required", "bot block"),
     ("pardon our interruption", "bot block"),
     ("something went wrong on our end", "ebay bot block"),
-    ("_____tmd_____", "aliexpress anti-bot challenge"),
-    ("x5secdata", "aliexpress anti-bot challenge"),
+    ("_____tmd_____", "aliExpress anti-bot challenge"),
+    ("x5secdata", "aliExpress anti-bot challenge"),
     ("verify you are human", "human verification"),
     ("access denied", "access denied"),
 ]
@@ -66,18 +70,42 @@ async def stealth_context(browser) -> BrowserContext:
 async def detect_block(page: Page) -> str | None:
     """Detect if the current page shows an anti-bot/challenge page.
 
+    The URL, title and content are read independently so a page that cannot
+    provide one of them can still be judged on the others. Markers are
+    matched against every readable signal.
+
+    Policy for unreadable pages: when none of the three signals can be read
+    the page is treated as blocked (``"unreadable page"``), never as clean -
+    a retry must not assume an unreadable page succeeded.
+
     Returns the block reason string, or None if the page looks normal.
     """
+    signals: list[str] = []
+    readable = False
+
     try:
-        content = (await page.content()).lower()
-        title = (await page.title()).lower()
-        combined = f"{title} {content}"
-        for marker, reason in BLOCK_MARKERS:
-            if marker in combined:
-                return reason
-    except Exception:
-        # If we can't read the page, assume it's blocked
+        signals.append(str(page.url or "").lower())
+        readable = True
+    except Exception:  # noqa: BLE001 - page may already be closed
+        pass
+    try:
+        signals.append(str(await page.title() or "").lower())
+        readable = True
+    except Exception:  # noqa: BLE001 - page may already be closed
+        pass
+    try:
+        signals.append(str(await page.content() or "").lower())
+        readable = True
+    except Exception:  # noqa: BLE001 - content may not be readable
+        pass
+
+    if not readable:
         return "unreadable page"
+
+    combined = " ".join(signals)
+    for marker, reason in BLOCK_MARKERS:
+        if marker in combined:
+            return reason
     return None
 
 

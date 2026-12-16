@@ -66,7 +66,13 @@ class WatchlistManager:
         self._load()
     
     def _load(self):
-        """Load watchlist from file."""
+        """Load watchlist from file.
+
+        A file that cannot be read or parsed is moved aside to a ``.corrupt``
+        backup instead of being ignored: ``_save`` raises on failure but
+        rewrites the whole file, so leaving an unreadable file in place would
+        let the next successful save destroy the only copy of the data.
+        """
         path = self._path
         if not path.exists():
             return
@@ -82,7 +88,32 @@ class WatchlistManager:
                 item.url_hash = _url_hash(item.url)
                 self.items[item.url_hash] = item
         except Exception as e:
-            logger.warning(f"Failed to load watchlist: {e}")
+            backup = self._quarantine_unreadable(path)
+            logger.warning(
+                "Failed to load watchlist from %s (%s); moved it to %s",
+                path, e, backup,
+            )
+
+    @staticmethod
+    def _quarantine_unreadable(path: Path) -> Path:
+        """Move an unreadable watchlist aside so a later save cannot clobber it.
+
+        An existing backup is never overwritten; numbered backups are used
+        instead. Raises :class:`WatchlistStorageError` when the file cannot
+        be moved, so callers do not silently continue and overwrite it.
+        """
+        backup = path.with_name(f"{path.name}.corrupt")
+        counter = 1
+        while backup.exists():
+            backup = path.with_name(f"{path.name}.corrupt.{counter}")
+            counter += 1
+        try:
+            path.rename(backup)
+        except OSError as exc:
+            raise WatchlistStorageError(
+                f"Could not preserve unreadable watchlist {path}: {exc}"
+            ) from exc
+        return backup
     
     def _save(self) -> bool:
         """Save watchlist to file."""

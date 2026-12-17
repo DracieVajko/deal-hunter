@@ -154,8 +154,12 @@ def _extract_price(text: str) -> float | None:
     # Handle European format: 1.299,50 -> 1299.50
     text = text.replace(" ", "")
     if "," in text and "." in text:
-        # European: 1.299,50 -> 1299.50
-        text = text.replace(".", "").replace(",", ".")
+        if text.rfind(",") > text.rfind("."):
+            # European: 1.299,50 -> 1299.50
+            text = text.replace(".", "").replace(",", ".")
+        else:
+            # US: 1,299.50 -> 1299.50
+            text = text.replace(",", "")
     elif "," in text:
         parts = text.rsplit(",", 1)
         if len(parts[1]) <= 2:

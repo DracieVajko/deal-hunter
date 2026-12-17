@@ -142,7 +142,11 @@ class ItemSpecsResearcher:
     ):
         self.config = config or load_config()
         self.storage = storage or StorageManager(self.config.storage.db_path)
-        self.llm = llm or LLMClient(self.config)
+        if llm is None:
+            from src.searcher.deal_strategy import SearcherDealStrategy
+
+            llm = LLMClient(self.config, deal_strategy=SearcherDealStrategy())
+        self.llm = llm
         self.enabled = getattr(
             self.config.search, "specs_research", None
         ) and self.config.search.specs_research.enabled

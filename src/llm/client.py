@@ -12,32 +12,12 @@ from collections.abc import Sequence
 import requests
 
 from src.llm import protocols
+from src.llm.formatting import extract_json
 from src.llm.local_coordinator import LocalModelCoordinator, ensure_lmstudio_model
-from src.searcher.listing_filter import (
-    MINI_PC_HINTS,
-    excluded_by_form_factor,
-    wants_mini_pc_form_factor,
-)
-from src.text.normalize import fold
 
 DealLike = protocols.DealLike
 
 logger = logging.getLogger(__name__)
-
-# Known brands only: guessing from capitalisation picks up cities and sentence
-# starts.  Product-line names such as "iPhone" count too.
-_KNOWN_BRANDS = (
-    "pocketbook", "dji", "iphone", "samsung", "xiaomi", "apple", "lenovo",
-    "dell", "asus", "acer", "msi", "sony", "canon", "nikon", "gopro",
-    "beelink", "intel", "amd", "nvidia", "google", "huawei", "oneplus",
-    "realme", "oppo", "motorola", "nokia", "bosch", "makita", "dewalt",
-)
-
-# Folded superlatives that mean "cheapest first".
-_CHEAPEST_WORDS = (
-    "najlacne", "nejlevne", "cheapest", "gunstigst", "billigst",
-    "najtaniej", "legolcso",
-)
 
 # Adaptive HTTP timeouts (seconds) per provider class.
 #
@@ -204,12 +184,19 @@ def _content_from_gemini(payload: dict) -> str:
 
 
 class LLMClient:
-    def __init__(self, config, local_policy: str | None = None):
+    def __init__(
+        self,
+        config,
+        local_policy: str | None = None,
+        deal_strategy: protocols.DealStrategy | None = None,
+    ):
         self.config = config
         self.llm_config = config.llm
         # Explicit per-caller local-coordination policy (e.g. scheduler priority
         # jobs); overrides config/env without touching process-wide state.
         self._local_policy_override = local_policy
+        # Optional marketplace heuristics supplied by the searcher layer.
+        self._deal_strategy = deal_strategy
         self._apply_env_overrides()
         self._breaker = LocalCircuitBreaker(
             cooldown=float(os.environ.get("ADS_LOCAL_BREAKER_COOLDOWN", "300")),
@@ -321,6 +308,10 @@ class LLMClient:
             )
             return LocalModelCoordinator(policy="never")
 
+    def set_deal_strategy(self, strategy: protocols.DealStrategy | None) -> None:
+        """Attach the caller-side heuristics used by judge/rank/price methods."""
+        self._deal_strategy = strategy
+
     def describe_local_state(self) -> str:
         """Human-readable state of both local backends (read-only)."""
         return self._coordinator.describe() if self._coordinator else "not configured"
@@ -333,8 +324,6 @@ class LLMClient:
     async def chat_json(self, system: str, user: str, max_tokens: int = 400):
         """Chat and parse a JSON object/list from the reply."""
         raw = await self._chat(system, user, max_tokens)
-        from src.agents.llm_support import extract_json
-
         return extract_json(raw)
 
     async def extract_search_filters(self, prompt: str) -> dict:
@@ -506,7 +495,7 @@ class LLMClient:
         """
         if not items:
             return {}
-        from src.searcher.pricing import extract_price_signals, validate_price_classification
+        strategy = self._deal_strategy
 
         system = (
             "You classify marketplace listing cards by how their price works. "
@@ -549,35 +538,36 @@ class LLMClient:
                 result[card["id"]] = dict(cached)
                 continue
 
-            try:
-                listed_price = float(card["listed_price_eur"] or 0.0)
-            except (TypeError, ValueError):
-                listed_price = 0.0
-            signals = extract_price_signals(
-                card["text"],
-                listed_price,
-                str(card["currency"] or "EUR"),
-            )
-            if signals.confidence >= 0.7:
-                payload = {
-                    "kind": signals.kind.value,
-                    "shipping_cost_eur": signals.shipping.cost_eur,
-                    "shipping_is_free": signals.shipping.is_free,
-                    "shipping_min_eur": signals.shipping.min_eur,
-                    "shipping_max_eur": signals.shipping.max_eur,
-                    "bundle_min_quantity": signals.bundle.min_quantity,
-                    "price_from": signals.price_from,
-                    "price_max_eur": signals.price_max_eur,
-                    "regular_price_eur": signals.regular_price_eur,
-                    "warnings": list(signals.warnings),
-                    "confidence": signals.confidence,
-                    "evidence": list(signals.evidence),
-                }
-                validated = validate_price_classification(payload, card["text"])
-                if validated is not None:
-                    result[card["id"]] = validated
-                    self._price_quote_cache[key] = validated
-                    continue
+            if strategy is not None:
+                try:
+                    listed_price = float(card["listed_price_eur"] or 0.0)
+                except (TypeError, ValueError):
+                    listed_price = 0.0
+                signals = strategy.price_signals(
+                    card["text"],
+                    listed_price,
+                    str(card["currency"] or "EUR"),
+                )
+                if signals.confidence >= 0.7:
+                    payload = {
+                        "kind": signals.kind.value,
+                        "shipping_cost_eur": signals.shipping.cost_eur,
+                        "shipping_is_free": signals.shipping.is_free,
+                        "shipping_min_eur": signals.shipping.min_eur,
+                        "shipping_max_eur": signals.shipping.max_eur,
+                        "bundle_min_quantity": signals.bundle.min_quantity,
+                        "price_from": signals.price_from,
+                        "price_max_eur": signals.price_max_eur,
+                        "regular_price_eur": signals.regular_price_eur,
+                        "warnings": list(signals.warnings),
+                        "confidence": signals.confidence,
+                        "evidence": list(signals.evidence),
+                    }
+                    validated = strategy.validate_price(payload, card["text"])
+                    if validated is not None:
+                        result[card["id"]] = validated
+                        self._price_quote_cache[key] = validated
+                        continue
             pending.append((card, key))
         if not pending:
             return result
@@ -603,7 +593,10 @@ class LLMClient:
             if entry is None:
                 continue
             card_text, key = entry
-            validated = validate_price_classification(quote, card_text)
+            if strategy is not None:
+                validated = strategy.validate_price(quote, card_text)
+            else:
+                validated = quote if isinstance(quote, dict) else None
             if validated is not None:
                 result[quote_id] = validated
                 self._price_quote_cache[key] = validated
@@ -857,7 +850,10 @@ class LLMClient:
         if not deals:
             return {"keep": []}
 
-        confident, ambiguous = self._prefilter_deals(prompt, deals)
+        if self._deal_strategy is not None:
+            confident, ambiguous = self._deal_strategy.prefilter(prompt, deals)
+        else:
+            confident, ambiguous = [], list(deals)
         if not confident and not ambiguous:
             return {"keep": []}
 
@@ -915,191 +911,6 @@ class LLMClient:
 
         return {"keep": keep_urls}
 
-    @staticmethod
-    def _prefilter_deals(
-        prompt: str, deals: Sequence[DealLike]
-    ) -> tuple[list[DealLike], list[DealLike]]:
-        """Split listings into provably-good and model-needed groups.
-
-        Returns ``(confident, ambiguous)``.  A deal is confident when every
-        explicit constraint in the prompt (budget, condition, RAM, model
-        token, mini-PC form factor) is present in the listing and satisfied.
-        Missing data makes a deal ambiguous instead of silently passing it to
-        the report.  Deterministic rejects are dropped from both lists.
-        """
-        prompt_lower = prompt.lower()
-
-        max_price: float | None = None
-        match = re.search(
-            r"\b(?:pod|do|under|below|max|bis|up to|su)\s+(\d[\d\s.,]*)",
-            prompt_lower,
-        )
-        if match:
-            raw = match.group(1).replace(" ", "").replace(",", ".")
-            try:
-                max_price = float(raw)
-            except ValueError:
-                max_price = None
-
-        wants_new = bool(
-            re.search(r"\b(?:nov[ýéá]|novy|new|neu\w*|nowy)\b", prompt_lower)
-        ) and "new york" not in prompt_lower
-        wants_mini_pc = wants_mini_pc_form_factor(prompt)
-
-        accessory_pattern = re.compile(
-            r"\b(?:obal|kryt|cover|cable|kabel|charger|nabíjačka|nabijacka|"
-            r"stojan|stand|spare part|replacement part|náhradný diel|nahradny diel)\b",
-            re.IGNORECASE,
-        )
-        accessory_requested = bool(accessory_pattern.search(prompt_lower))
-
-        component_pattern = re.compile(
-            r"^(?:ram|ssd|hdd|cpu|gpu|motherboard|psu|zdroj|napájanie|napajanie)\b",
-            re.IGNORECASE,
-        )
-
-        required_ram: int | None = None
-        ram_match = re.search(r"\b(\d{1,4})\s*gb\s*ram\b", prompt_lower)
-        if ram_match:
-            required_ram = int(ram_match.group(1))
-
-        # Model tokens such as "634verse", "wh1000xm5" or "pn50".  Unit-like
-        # tokens (32gb, 500w, 24v) are handled by their own rules.
-        unit_suffix = re.compile(
-            r"(?:gb|tb|w|v|mah|hz|mm|cm|kg|km|kw|hp|inch|eur)$", re.IGNORECASE
-        )
-        model_tokens = [
-            token
-            for token in re.findall(r"[a-z0-9]+", prompt_lower)
-            if len(token) >= 4
-            and any(ch.isdigit() for ch in token)
-            and any(ch.isalpha() for ch in token)
-            and not unit_suffix.search(token)
-            and not re.fullmatch(r"(?:19|20)\d{2}", token)
-        ]
-
-        has_constraint = bool(
-            max_price is not None
-            or required_ram is not None
-            or model_tokens
-            or wants_new
-            or wants_mini_pc
-        )
-
-        confident: list[DealLike] = []
-        ambiguous: list[DealLike] = []
-        for deal in deals:
-            title = deal.title or ""
-            title_lower = title.lower()
-            title_norm = re.sub(r"[\s\-]+", "", title_lower)
-            price = getattr(deal, "price_eur", 0) or 0
-            condition = (getattr(deal, "condition", "") or "").lower()
-
-            # --- deterministic rejects ---
-            if max_price and price > 0:
-                if price > max_price:
-                    continue
-                if price < max_price * 0.1:
-                    continue
-            if not accessory_requested and accessory_pattern.search(title):
-                continue
-            if component_pattern.search(title):
-                continue
-            if excluded_by_form_factor(prompt, title):
-                continue
-            if wants_new and condition in {"used", "refurbished", "open_box"}:
-                continue
-            if required_ram is not None:
-                title_ram = re.search(r"\b(\d{1,4})\s*gb\s*ram\b", title_lower)
-                if title_ram and int(title_ram.group(1)) < required_ram:
-                    continue
-            if any(token not in title_norm for token in model_tokens):
-                continue
-
-            # --- confidence ---
-            verifiable = True
-            if max_price is not None and price <= 0:
-                verifiable = False
-            if required_ram is not None:
-                title_ram = re.search(r"\b(\d{1,4})\s*gb\s*ram\b", title_lower)
-                if title_ram is None:
-                    verifiable = False
-            if wants_mini_pc and not any(
-                hint in title_lower for hint in MINI_PC_HINTS
-            ):
-                verifiable = False
-            if wants_new and condition != "new":
-                verifiable = False
-
-            if has_constraint and verifiable:
-                confident.append(deal)
-            else:
-                ambiguous.append(deal)
-        return confident, ambiguous
-
-    @staticmethod
-    def _cheapest_rank(
-        prompt: str, deals: Sequence[DealLike]
-    ) -> list[DealLike] | None:
-        """Cheapest-first order when the request names a specific product.
-
-        "Cheapest iPhone 15 128GB" is fully deterministic: match the brand,
-        model number and storage, then sort by price.  Returns ``None`` when
-        the prompt is not a cheapest request or has nothing verifiable, so the
-        LLM still handles semantic relevance.
-        """
-        prompt_lower = prompt.lower()
-        if not any(word in fold(prompt_lower) for word in _CHEAPEST_WORDS):
-            return None
-
-        brands = [
-            brand for brand in _KNOWN_BRANDS
-            if re.search(rf"\b{re.escape(brand)}\b", prompt_lower)
-        ]
-
-        storage: str | None = None
-        storage_match = re.search(
-            r"\b(\d{1,4})\s*(gb|tb)\b(?!\s*ram\b)", prompt_lower
-        )
-        if storage_match:
-            storage = f"{storage_match.group(1)}{storage_match.group(2)}"
-
-        model_numbers: list[str] = []
-        for match in re.finditer(r"\b(\d{1,3})\b", prompt_lower):
-            number = match.group(1)
-            after = prompt_lower[match.end():match.end() + 5]
-            before = prompt_lower[max(0, match.start() - 14):match.start()]
-            if re.match(r"\s*(?:gb|tb|eur|€|w|v|mah)\b", after):
-                continue
-            if re.search(r"(?:do|pod|under|max|bis|od|from|above)\s*$", before):
-                continue
-            model_numbers.append(number)
-
-        if not (brands or storage or model_numbers):
-            return None
-
-        def matches(deal: DealLike) -> bool:
-            title_norm = re.sub(r"[\s\-]+", "", fold(deal.title or ""))
-            if brands and not any(brand in title_norm for brand in brands):
-                return False
-            if storage and storage not in title_norm:
-                return False
-            if any(number not in title_norm for number in model_numbers):
-                return False
-            return True
-
-        if not any(matches(deal) for deal in deals):
-            return None
-
-        # Matches first, then the rest; price ascending inside each group.
-        return sorted(
-            deals,
-            key=lambda deal: (
-                0 if matches(deal) else 1,
-                getattr(deal, "price_eur", 0) or 0,
-            ),
-        )
-
     async def rank_results(self, prompt: str, deals: Sequence[DealLike], top_n: int) -> list[DealLike]:
         """Rank deals by relevance to prompt, return top N.
 
@@ -1109,9 +920,10 @@ class LLMClient:
         if len(deals) <= 1:
             return list(deals)
 
-        deterministic = self._cheapest_rank(prompt, deals)
-        if deterministic is not None:
-            return deterministic[:top_n]
+        if self._deal_strategy is not None:
+            deterministic = self._deal_strategy.cheapest_rank(prompt, deals)
+            if deterministic is not None:
+                return deterministic[:top_n]
 
         items = "\n".join([f"{i}. {d.title} | {d.price_eur}€ | {d.condition} | {d.site_name}" for i, d in enumerate(deals)])
         system = f"Rank these deals 1-{len(deals)} by relevance to user request. Output ONLY the ranked indices (e.g., '3,1,5,2,4')."

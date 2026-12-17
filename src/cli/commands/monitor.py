@@ -105,7 +105,8 @@ async def _monitor_async(
         typer.echo("Error: Provide --prompt-file for monitoring mode", err=True)
         raise typer.Exit(1)
 
-    llm = LLMClient(config)
+    from src.searcher.deal_strategy import SearcherDealStrategy
+    llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     storage = StorageManager(config.storage.db_path)
     browser_mgr = BrowserManager(config)
     price_tracker = PriceTracker(storage)

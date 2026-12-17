@@ -159,7 +159,9 @@ async def _watch_async(urls: list[str], output_dir: str, find_alternatives: bool
         from src.browser.manager import BrowserManager
         from src.llm.client import LLMClient
         from src.searcher.playwright_searcher import PlaywrightSearcher
-        llm = LLMClient(config)
+        from src.searcher.deal_strategy import SearcherDealStrategy
+
+        llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
         browser_mgr = BrowserManager(config)
         for r in results:
             if not r["title"]:

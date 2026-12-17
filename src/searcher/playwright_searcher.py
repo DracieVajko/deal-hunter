@@ -79,6 +79,12 @@ class PlaywrightSearcher:
     ):
         self.config = config
         self.llm = llm
+        # Ensure deterministic judgement/ranking heuristics are attached even
+        # when the caller built LLMClient without an explicit strategy.
+        if hasattr(llm, "set_deal_strategy") and getattr(llm, "_deal_strategy", None) is None:
+            from src.searcher.deal_strategy import SearcherDealStrategy
+
+            llm.set_deal_strategy(SearcherDealStrategy())
         self.storage = storage
         self.browser_manager = browser_manager
         self.browser: Browser | BrowserContext | None = None

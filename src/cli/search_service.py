@@ -111,7 +111,12 @@ async def build_context(
     if processor_class is None:
         from src.output.processor import ResultProcessor as processor_class
 
-    llm = llm_class(config)
+    if llm_class is None:
+        from src.searcher.deal_strategy import SearcherDealStrategy
+
+        llm = llm_class(config, deal_strategy=SearcherDealStrategy())
+    else:
+        llm = llm_class(config)
     storage = storage_class(config.storage.db_path)
     browser_mgr = browser_manager_class(config)
     processor = processor_class(config, llm, brand_filter=brand_filter)

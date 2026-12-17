@@ -32,6 +32,7 @@ from src.searcher.filters import (
     merge_filters,
     resolve_request,
 )
+from src.searcher.deal_strategy import SearcherDealStrategy
 from src.searcher.playwright_searcher import PlaywrightSearcher
 from src.storage.manager import StorageManager
 from src.cli.search_service import (
@@ -342,7 +343,7 @@ async def run_search(
     if options.max_sites is not None:
         config.search.max_sites = options.max_sites
 
-    llm = LLMClient(config)
+    llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     try:
         _validate_category_arg(options.category)
         resolved = await _resolve_runtime_filters(
@@ -551,7 +552,7 @@ async def _diamond_search_async(
     if max_sites is not None:
         config.search.max_sites = max_sites
 
-    llm = LLMClient(config)
+    llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     try:
         resolved = await _resolve_runtime_filters(
             config,
@@ -650,7 +651,7 @@ def local_state():
     occupying LM Studio or Ollama before starting a run.
     """
 
-    llm = LLMClient(_load_config())
+    llm = LLMClient(_load_config(), deal_strategy=SearcherDealStrategy())
     typer.echo(llm.describe_local_state())
 
     coord = llm._coordinator
@@ -936,7 +937,7 @@ async def _search_async(
     if max_sites is not None:
         config.search.max_sites = max_sites
 
-    llm = LLMClient(config)
+    llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     try:
         resolved = await _resolve_runtime_filters(
             config,

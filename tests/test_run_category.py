@@ -73,7 +73,7 @@ def _setup(monkeypatch, tmp_path, payload):
     config = AppConfig()
     config.output.directory = str(tmp_path)
     monkeypatch.setattr(app_module, "load_config", lambda *a, **k: config)
-    monkeypatch.setattr(app_module, "LLMClient", lambda cfg: StubLLMClient(cfg, payload))
+    monkeypatch.setattr(app_module, "LLMClient", lambda cfg, **kwargs: StubLLMClient(cfg, payload))
     monkeypatch.setattr(app_module, "PlaywrightSearcher", FakeSearcher)
     monkeypatch.setattr(app_module, "StorageManager", FakeStorage)
     monkeypatch.setattr(app_module, "BrowserManager", FakeBrowser)

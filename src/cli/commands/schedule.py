@@ -331,7 +331,13 @@ def schedule_service(
         from src.searcher.playwright_searcher import PlaywrightSearcher
 
         config = load_config()
-        llm = LLMClient(config, local_policy=local_policy)
+        from src.searcher.deal_strategy import SearcherDealStrategy
+
+        llm = LLMClient(
+            config,
+            local_policy=local_policy,
+            deal_strategy=SearcherDealStrategy(),
+        )
         browser_mgr = BrowserManager(config)
         return PlaywrightSearcher(config, llm, storage, browser_mgr)
 

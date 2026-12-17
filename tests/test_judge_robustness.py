@@ -4,6 +4,7 @@ import pytest
 
 from src.config.models import LLMConfig
 from src.llm.client import LLMClient
+from src.searcher.deal_strategy import SearcherDealStrategy
 from src.searcher.adapters.base import Deal
 
 
@@ -14,7 +15,7 @@ def make_deal(i):
 
 def client():
     cfg = type("C", (), {"llm": LLMConfig()})()
-    return LLMClient(cfg)
+    return LLMClient(cfg, deal_strategy=SearcherDealStrategy())
 
 
 @pytest.mark.asyncio

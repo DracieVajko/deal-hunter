@@ -7,7 +7,8 @@ llm -> searcher coupling.
 
 from __future__ import annotations
 
-from typing import Protocol
+from collections.abc import Sequence
+from typing import Any, Protocol
 
 
 class DealLike(Protocol):
@@ -20,3 +21,19 @@ class DealLike(Protocol):
     category: str
     site_name: str
     metadata: dict
+
+
+class DealStrategy(Protocol):
+    """Marketplace-side heuristics injected into the LLM client."""
+
+    def prefilter(
+        self, prompt: str, deals: Sequence[DealLike]
+    ) -> tuple[list[DealLike], list[DealLike]]: ...
+
+    def cheapest_rank(
+        self, prompt: str, deals: Sequence[DealLike]
+    ) -> list[DealLike] | None: ...
+
+    def price_signals(self, text: str, listed_price_eur: float, currency: str = "EUR") -> Any: ...
+
+    def validate_price(self, payload: dict, card_text: str) -> dict | None: ...

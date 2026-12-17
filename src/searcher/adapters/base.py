@@ -113,10 +113,9 @@ class BaseAdapter(ABC):
         blocked_suffix: str = "",
     ) -> list[Deal]:
         """Shared search scaffold: navigate, block-check, wait, filter, extract."""
-        if not await self._navigate(
+        await self._navigate(
             page, query, filters, category, profile, **(navigate_kwargs or {})
-        ):
-            return []
+        )
         blocked = await self.detect_block(page)
         if blocked:
             suffix = f" ({blocked_suffix})" if blocked_suffix else ""
@@ -127,16 +126,16 @@ class BaseAdapter(ABC):
             try:
                 await page.wait_for_selector(selector, timeout=first_timeout)
             except PlaywrightError as exc:
-                logger.debug("[%s] results not found: %s", self.name, exc)
-                return []
+                logger.warning("[%s] results not found: %s", self.name, exc)
+                raise
 
         applied = await self._apply_filters(page, filters, profile)
         if applied and selector:
             try:
                 await page.wait_for_selector(selector, timeout=filter_timeout)
             except PlaywrightError as exc:
-                logger.debug("[%s] filtered results not found: %s", self.name, exc)
-                return []
+                logger.warning("[%s] filtered results not found: %s", self.name, exc)
+                raise
 
         elements = (
             await page.query_selector_all(self.item_selector)
@@ -159,13 +158,13 @@ class BaseAdapter(ABC):
         profile: SiteProfile | None = None,
         **kwargs,
     ) -> bool:
-        """Go to the search URL; return False (and log) on navigation failure."""
+        """Go to the search URL; propagate PlaywrightError so failures surface."""
         try:
             await self._goto_search(page, query, filters, category, profile, **kwargs)
             return True
         except PlaywrightError as exc:
-            logger.debug(f"[{self.name}] Navigation error: {exc}")
-            return False
+            logger.warning(f"[{self.name}] Navigation error: {exc}")
+            raise
 
     async def _goto_search(
         self,

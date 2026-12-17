@@ -18,7 +18,7 @@ def test_watchlist_save_failure_propagates(tmp_path, monkeypatch):
     w = WatchlistManager(path=tmp_path / "wl.json")
     def boom(*a, **k):
         raise OSError("disk full")
-    monkeypatch.setattr("pathlib.Path.write_text", boom)
+    monkeypatch.setattr("src.history.watchlist.write_text_atomic", boom)
     with pytest.raises(WatchlistStorageError):
         w.add_item("https://x/1", "X")
 

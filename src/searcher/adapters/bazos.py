@@ -45,8 +45,7 @@ class BazosAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        if not await self._navigate(page, query, filters, category, profile):
-            return []
+        await self._navigate(page, query, filters, category, profile)
 
         blocked = await self.detect_block(page)
         if blocked:
@@ -59,16 +58,16 @@ class BazosAdapter(BaseAdapter):
             await page.wait_for_selector(self.results_selector, timeout=15000)
             await page.wait_for_selector(self.item_selector, timeout=10000)
         except PlaywrightError as e:
-            logger.debug(f"[{self.name}] results not found: {e}")
-            return []
+            logger.warning(f"[{self.name}] results not found: {e}")
+            raise
 
         applied = await self._apply_filters(page, filters, profile)
         if applied:
             try:
                 await page.wait_for_selector(self.item_selector, timeout=10000)
             except PlaywrightError as e:
-                logger.debug(f"[{self.name}] filtered results not found: {e}")
-                return []
+                logger.warning(f"[{self.name}] filtered results not found: {e}")
+                raise
 
         deals: list[Deal] = []
         # Items are split across 5 divs per listing in .inzeraty > div

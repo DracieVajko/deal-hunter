@@ -25,7 +25,7 @@ import logging
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from src.config.models import LocalCoordinationConfig
 
@@ -38,6 +38,26 @@ class LoadedModelInfo:
     backend: str  # lmstudio | ollama | llamacpp
     key: str  # model key / name
     our_model: bool = False  # True if it is one of ours
+
+
+class MonitorStatusConfig(TypedDict):
+    """Effective monitor configuration included in :meth:`LocalModelMonitor.status`."""
+
+    enabled: bool
+    policy: str
+    max_concurrent_models: int
+    wait_timeout_seconds: int
+    poll_interval_seconds: int
+    preload: bool
+    unload_after_job: bool
+
+
+class MonitorStatus(TypedDict):
+    """Return shape of :meth:`LocalModelMonitor.status`."""
+
+    config: MonitorStatusConfig
+    loaded_count: int
+    our_models: list[str]
 
 
 class LocalModelMonitor:
@@ -257,7 +277,7 @@ class LocalModelMonitor:
             self._loaded_ours.add(model_key)
         return ok
 
-    def status(self) -> dict[str, Any]:
+    def status(self) -> MonitorStatus:
         """Return a status dict for diagnostics."""
         return {
             "config": {

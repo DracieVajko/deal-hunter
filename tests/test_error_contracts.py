@@ -1,6 +1,6 @@
 import pytest
 
-from src.history.watchlist import Watchlist, WatchlistStorageError
+from src.history.watchlist import WatchlistManager, WatchlistStorageError
 from src.notifications.channels.system import SystemChannel
 
 
@@ -15,7 +15,7 @@ async def test_system_channel_returns_false_on_subprocess_failure(monkeypatch):
 
 
 def test_watchlist_save_failure_propagates(tmp_path, monkeypatch):
-    w = Watchlist(path=tmp_path / "wl.json")
+    w = WatchlistManager(path=tmp_path / "wl.json")
     def boom(*a, **k):
         raise OSError("disk full")
     monkeypatch.setattr("pathlib.Path.write_text", boom)

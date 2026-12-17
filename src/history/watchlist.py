@@ -340,6 +340,3 @@ class WatchlistManager:
             "data_points": len(recent),
         }
 
-
-# Backwards-compatible alias used by tests/CLI.
-Watchlist = WatchlistManager

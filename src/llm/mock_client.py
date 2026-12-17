@@ -95,16 +95,3 @@ class MockLLMClient:
     async def classify_price_quotes(self, items: list[dict]) -> dict[str, dict]:
         """Mock: return empty classification."""
         return {}
-
-    async def _judge_results_async(self, results, query):
-        """Legacy format compatibility."""
-        deals = [
-            Deal(url=r.get("link", ""), title=r.get("title", ""), 
-                 price_eur=float(r.get("price", 0).replace("€", "").replace(",", ".")) if r.get("price") else 0,
-                 condition=r.get("condition", "unknown"),
-                 category=r.get("category", "general"),
-                 site_name=r.get("website", "unknown"))
-            for r in results
-        ]
-        judged = await self.judge_results(query, deals)
-        return [r for r in results if r.get("link", "") in judged["keep"]]

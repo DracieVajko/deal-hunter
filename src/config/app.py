@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -15,7 +15,7 @@ class NotificationChannelConfig(BaseModel):
     type: Literal["console", "webhook", "discord", "email"] = "console"
     cooldown_seconds: int = 3600
     rate_limit: int = 10
-    settings: dict = {}
+    settings: dict[str, Any] = {}
 
 
 class NotificationConfig(BaseModel):

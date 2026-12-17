@@ -125,8 +125,8 @@ class LocalModelMonitor:
                 )
                 if result.returncode == 0 and model_key_lower in result.stdout.lower():
                     return True
-            except Exception:
-                pass
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.debug("lmstudio probe failed: %s", exc)
         elif backend == "ollama":
             try:
                 result = subprocess.run(
@@ -134,8 +134,8 @@ class LocalModelMonitor:
                 )
                 if result.returncode == 0 and model_key_lower in result.stdout.lower():
                     return True
-            except Exception:
-                pass
+            except (OSError, subprocess.SubprocessError) as exc:
+                logger.debug("ollama probe failed: %s", exc)
         return model_key in self._loaded_ours
 
     # ------------------------------------------------------------------

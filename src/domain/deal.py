@@ -8,20 +8,58 @@ layer (storage, output, history, intelligence, llm, scheduler, cli) can use
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Protocol, Any
 
 
 class PriceQuoteLike(Protocol):
-    """Minimal structural view of a price quote.
+    """Structural view of a price quote matching src.searcher.pricing.PriceQuote.
 
-    The concrete implementation lives in :mod:`src.searcher.pricing`; the
-    domain layer only needs the comparable effective price and a serialisation
-    hook, so it does not import the searcher module.
+    The concrete implementation lives in :mod:`src.searcher.pricing`; this
+    protocol mirrors its frozen dataclass structure so the domain layer can
+    type-check price_quote usage without importing the searcher module.
+    All fields are read-only properties matching the frozen dataclass.
     """
 
-    effective_price_eur: float
+    @property
+    def listed_price_eur(self) -> float: ...
 
-    def as_dict(self) -> dict: ...
+    @property
+    def effective_price_eur(self) -> float: ...
+
+    @property
+    def kind(self) -> Any: ...  # PriceKind enum from searcher.pricing
+
+    @property
+    def shipping(self) -> Any: ...  # ShippingQuote from searcher.pricing
+
+    @property
+    def bundle(self) -> Any: ...  # BundleTerms from searcher.pricing
+
+    @property
+    def price_from(self) -> bool: ...
+
+    @property
+    def price_max_eur(self) -> float | None: ...
+
+    @property
+    def regular_price_eur(self) -> float | None: ...
+
+    @property
+    def trust(self) -> float: ...
+
+    @property
+    def confidence(self) -> float: ...
+
+    @property
+    def evidence(self) -> tuple[str, ...]: ...
+
+    @property
+    def source(self) -> str: ...
+
+    @property
+    def warnings(self) -> tuple[str, ...]: ...
+
+    def as_dict(self) -> dict[str, Any]: ...
 
 
 @dataclass
@@ -35,7 +73,7 @@ class Deal:
     condition: str = "unknown"          # new | used | refurbished | open_box
     category: str = "general"           # electronics | appliances | auto | etc.
     site_name: str = ""
-    metadata: dict = field(default_factory=dict)  # extra: shipping, seller, location, etc.
+    metadata: dict[str, Any] = field(default_factory=dict)  # extra: shipping, seller, location, etc.
     original_price: float | None = None  # amount as listed, in original_currency
     original_currency: str = "EUR"
     price_quote: PriceQuoteLike | None = None

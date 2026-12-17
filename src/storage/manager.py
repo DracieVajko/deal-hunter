@@ -143,19 +143,11 @@ class StorageManager:
         }
 
         if existing:
-            # Preserve an existing price_quote when the new deal doesn't provide
-            # one, so price_history can still detect fake promos / regular prices.
-            existing_metadata = {}
-            if existing.metadata:
-                try:
-                    existing_metadata = json.loads(existing.metadata)
-                except (json.JSONDecodeError, TypeError):
-                    existing_metadata = {}
-            if "price_quote" not in metadata and "price_quote" in existing_metadata:
-                metadata["price_quote"] = existing_metadata["price_quote"]
-            # deal_data was built before preservation; refresh the metadata entry
+            # Update existing deal (row is addressed by its UNIQUE url).
+            # Do not carry a previous sighting's price_quote into this one:
+            # effective_price_eur and price_kind above describe the new deal,
+            # and a stale quote would make them contradict the metadata.
             deal_data["metadata"] = json.dumps(metadata, ensure_ascii=False)
-            # Update existing deal (row is addressed by its UNIQUE url)
             self.db.execute(
                 """
                 UPDATE deals SET

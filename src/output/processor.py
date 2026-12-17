@@ -192,40 +192,20 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         site_plan: SitePlan | None = None,
         price_alerts: list[dict] | None = None,
     ) -> tuple[str, str]:
-        """Write one JSON file and one Markdown file.
-
-        The file name is ``results_<timestamp>_<slug>`` where the slug is a
-        short AI-generated description of what was searched, so runs are
-        identifiable at a glance instead of being a bare timestamp.
-        """
+        """Write one JSON file and one Markdown file (plus CSV/XLSX exports)."""
         timestamp = utcnow_stamp()
         slug = await self._describe_search_async(prompt)
         stem = f"results_{timestamp}_{slug}" if slug else f"results_{timestamp}"
 
         base_dir = Path(output_dir or self.config.directory)
         base_dir.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240 - tiny CLI, not a server
-        # One folder per search type so reports stay grouped and old runs can
-        # be pruned independently.
         slug_dir_name = _report_folder_name(slug) if slug else "default"
         report_dir = base_dir / slug_dir_name
         report_dir.mkdir(parents=True, exist_ok=True)  # noqa: ASYNC240 - tiny CLI, not a server
         out_dir = report_dir
 
-        # The same item posted twice must not double-count in the median or
-        # take two places in the report.
         deals, duplicates_collapsed = collapse_duplicates(deals)
-
-        # Hard brand filter: keep only deals whose title mentions one of the
-        # requested brands (comma-separated). Applied before LLM analysis.
-        brand_filter = self.brand_filter
-        if brand_filter:
-            brands = [b.strip().lower() for b in str(brand_filter).split(",") if b.strip()]
-            if brands:
-                brand_kept = [
-                    d for d in deals if any(b in (d.title or "").lower() for b in brands)
-                ]
-                if brand_kept:
-                    deals = brand_kept
+        deals = self._apply_brand_filter(deals)
 
         analyses = await self._analyze_deals(deals, prompt)
         relevant = [a for a in analyses if not a.wrong_form_factor]
@@ -233,40 +213,92 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         for analysis in filtered:
             analysis.filter_reason = "Form factor does not match the request"
 
-        # Price-range sanity: drop extreme outliers so a 100 EUR bike is not
-        # compared against a 1000 EUR one (Fabia vs Ferrari). Only when we
-        # have enough deals to compute a meaningful median.
-        if len(relevant) >= 5:
-            prices = sorted(comparable_price(a.deal) for a in relevant if comparable_price(a.deal))
-            if prices:
-                median = prices[len(prices) // 2]
-                lo, hi = median * 0.3, median * 3.0
-                kept_analyses, dropped = [], []
-                for a in relevant:
-                    p = comparable_price(a.deal)
-                    if p is None or (lo <= p <= hi):
-                        kept_analyses.append(a)
-                    else:
-                        dropped.append(a)
-                if dropped and len(kept_analyses) >= 3:
-                    for analysis in dropped:
-                        price = comparable_price(analysis.deal)
-                        analysis.filter_reason = (
-                            f"Price outlier: {price:.2f} EUR outside "
-                            f"{lo:.2f}-{hi:.2f} EUR"
-                        )
-                    relevant = kept_analyses
-                    filtered = filtered + dropped
-        # Best overall deal first: the summary must agree with the scores
-        # instead of keeping an arbitrary search order.
+        relevant, filtered = self._drop_price_outliers(relevant, filtered)
         relevant.sort(key=lambda analysis: analysis.score, reverse=True)
+        top_picks = await self._pick_winners(relevant, prompt)
 
+        json_path = out_dir / f"{stem}.json"
+        payload = self._json_payload(
+            prompt, timestamp, relevant, filtered, duplicates_collapsed,
+            site_plan, price_alerts, top_picks,
+        )
+        self._write_json(json_path, payload)
+
+        md_path = out_dir / f"{stem}.md"
+        self._write_markdown(
+            md_path, prompt, relevant, filtered, timestamp, top_picks,
+            site_plan=site_plan, price_alerts=price_alerts,
+        )
+
+        export_failures: list[str] = []
+        csv_failure = self._write_csv(out_dir / f"{stem}.csv", relevant, top_picks)
+        if csv_failure:
+            export_failures.append(csv_failure)
+        xlsx_failure = self._write_xlsx(out_dir / f"{stem}.xlsx", relevant, top_picks)
+        if xlsx_failure:
+            export_failures.append(xlsx_failure)
+
+        for failure in export_failures:
+            logger.warning(failure)
+
+        if filtered:
+            logger.info(
+                "Filtered %d laptop/notebook listing(s) from the report",
+                len(filtered),
+            )
+        _prune_old_runs(report_dir, max(1, int(self.config.keep_runs)))
+        return str(json_path), str(md_path)
+
+    def _apply_brand_filter(self, deals: list[Deal]) -> list[Deal]:
+        brand_filter = self.brand_filter
+        if not brand_filter:
+            return deals
+        brands = [b.strip().lower() for b in str(brand_filter).split(",") if b.strip()]
+        if not brands:
+            return deals
+        brand_kept = [
+            d for d in deals if any(b in (d.title or "").lower() for b in brands)
+        ]
+        return brand_kept or deals
+
+    @staticmethod
+    def _drop_price_outliers(relevant: list, filtered: list) -> tuple[list, list]:
+        """Drop extreme price outliers when enough deals exist for a median."""
+        if len(relevant) < 5:
+            return relevant, filtered
+        prices = sorted(
+            comparable_price(a.deal) for a in relevant if comparable_price(a.deal)
+        )
+        if not prices:
+            return relevant, filtered
+        median = prices[len(prices) // 2]
+        lo, hi = median * 0.3, median * 3.0
+        kept_analyses, dropped = [], []
+        for a in relevant:
+            price = comparable_price(a.deal)
+            if price is None or (lo <= price <= hi):
+                kept_analyses.append(a)
+            else:
+                dropped.append(a)
+        if dropped and len(kept_analyses) >= 3:
+            for analysis in dropped:
+                price = comparable_price(analysis.deal)
+                analysis.filter_reason = (
+                    f"Price outlier: {price:.2f} EUR outside "
+                    f"{lo:.2f}-{hi:.2f} EUR"
+                )
+            return kept_analyses, filtered + dropped
+        return relevant, filtered
+
+    async def _pick_winners(self, relevant: list, prompt: str | None) -> set[str]:
+        """Choose highlighted picks: LLM picks, falling back to score order."""
         top_n = self.full_config.search.winners_count
-
-        # LLM-based winner selection: cheapest, best overall, best price/performance.
-        # Falls back to score order when no LLM is available or the call fails.
         top_picks: set[str] = set()
-        llm_picks = await self._llm_pick_winners(relevant, prompt) if getattr(self, "llm", None) else None
+        llm_picks = (
+            await self._llm_pick_winners(relevant, prompt)
+            if getattr(self, "llm", None)
+            else None
+        )
         if llm_picks:
             for url in llm_picks:
                 if url:
@@ -280,9 +312,20 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
                 top_picks.add(analysis.deal.url)
                 if len(top_picks) >= top_n:
                     break
+        return top_picks
 
-        json_path = out_dir / f"{stem}.json"
-        payload = {
+    def _json_payload(
+        self,
+        prompt: str | None,
+        timestamp: str,
+        relevant: list,
+        filtered: list,
+        duplicates_collapsed: int,
+        site_plan: SitePlan | None,
+        price_alerts: list[dict] | None,
+        top_picks: set[str],
+    ) -> dict:
+        return {
             "prompt": prompt or "",
             "generated_at": timestamp,
             "count": len(relevant),
@@ -313,89 +356,87 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
                 for a in filtered
             ],
         }
-        with open(json_path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230
+
+    @staticmethod
+    def _write_json(path: Path, payload: dict) -> None:
+        with open(path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230
             json.dump(payload, handle, indent=2, ensure_ascii=False)
 
+    def _write_markdown(
+        self,
+        path: Path,
+        prompt: str | None,
+        relevant: list,
+        filtered: list,
+        timestamp: str,
+        top_picks: set[str],
+        *,
+        site_plan: SitePlan | None = None,
+        price_alerts: list[dict] | None = None,
+    ) -> None:
         md_content = self._to_markdown(
             prompt, relevant, filtered, timestamp, top_picks, site_plan=site_plan,
             price_alerts=price_alerts,
         )
-        md_path = out_dir / f"{stem}.md"
-        with open(md_path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230
+        with open(path, "w", encoding="utf-8") as handle:  # noqa: ASYNC230
             handle.write(md_content)
 
-        # Optional exports (CSV/XLSX) must not abort the report, but their
-        # failures are collected and logged at warning level - the same
-        # visibility as the JSON/Markdown writes, which propagate.
-        export_failures: list[str] = []
+    @staticmethod
+    def _export_rows(relevant: list, top_picks: set[str]) -> list[list]:
+        rows = []
+        for index, analysis in enumerate(relevant, 1):
+            deal = analysis.deal
+            quote = getattr(deal, "price_quote", None)
+            rows.append([
+                index, deal.title, deal.price_eur, comparable_price(deal),
+                quote.kind.value if quote is not None else "unknown",
+                quote.trust if quote is not None else 1.0,
+                " | ".join(quote.warnings) if quote is not None else "",
+                deal.condition, deal.site_name, round(analysis.score, 1),
+                analysis.verdict, deal.url,
+                "yes" if deal.url in top_picks else "no",
+            ])
+        return rows
 
-        # CSV export (stdlib, no extra deps)
-        csv_path = out_dir / f"{stem}.csv"
+    _EXPORT_HEADERS = (
+        "rank", "title", "price_eur", "effective_price_eur", "price_kind",
+        "price_trust", "price_warnings", "condition", "site", "score",
+        "verdict", "url", "top_pick",
+    )
+
+    def _write_csv(self, path: Path, relevant: list, top_picks: set[str]) -> str | None:
         try:
             import csv
-            with open(csv_path, "w", newline="", encoding="utf-8") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["rank", "title", "price_eur", "effective_price_eur", "price_kind", "price_trust", "price_warnings", "condition", "site", "score", "verdict", "url", "top_pick"])
-                for index, analysis in enumerate(relevant, 1):
-                    deal = analysis.deal
-                    quote = getattr(deal, "price_quote", None)
-                    writer.writerow([
-                        index, deal.title, deal.price_eur, comparable_price(deal),
-                        quote.kind.value if quote is not None else "unknown",
-                        quote.trust if quote is not None else 1.0,
-                        " | ".join(quote.warnings) if quote is not None else "",
-                        deal.condition, deal.site_name, round(analysis.score, 1),
-                        analysis.verdict, deal.url,
-                        "yes" if deal.url in top_picks else "no",
-                    ])
-        except Exception as exc:
-            export_failures.append(f"CSV export failed: {exc}")
 
-        # Excel export (openpyxl, optional)
+            with open(path, "w", newline="", encoding="utf-8") as handle:
+                writer = csv.writer(handle)
+                writer.writerow(self._EXPORT_HEADERS)
+                writer.writerows(self._export_rows(relevant, top_picks))
+        except Exception as exc:
+            return f"CSV export failed: {exc}"
+        return None
+
+    def _write_xlsx(self, path: Path, relevant: list, top_picks: set[str]) -> str | None:
         try:
             import openpyxl
             from openpyxl.styles import Font
+
             wb = openpyxl.Workbook()
             ws = wb.active
             ws.title = "Deals"
-            headers = ["rank", "title", "price_eur", "effective_price_eur", "price_kind", "price_trust", "price_warnings", "condition", "site", "score", "verdict", "url", "top_pick"]
-            ws.append(headers)
-            for c in ws[1]:
-                c.font = Font(bold=True)
-            for index, analysis in enumerate(relevant, 1):
-                deal = analysis.deal
-                quote = getattr(deal, "price_quote", None)
-                ws.append([
-                    index, deal.title, deal.price_eur, comparable_price(deal),
-                    quote.kind.value if quote is not None else "unknown",
-                    quote.trust if quote is not None else 1.0,
-                    " | ".join(quote.warnings) if quote is not None else "",
-                    deal.condition, deal.site_name, round(analysis.score, 1),
-                    analysis.verdict, deal.url,
-                    "yes" if deal.url in top_picks else "no",
-                ])
-            # widen columns
+            ws.append(list(self._EXPORT_HEADERS))
+            for cell in ws[1]:
+                cell.font = Font(bold=True)
+            for row in self._export_rows(relevant, top_picks):
+                ws.append(row)
             ws.column_dimensions["B"].width = 60
             ws.column_dimensions["L"].width = 60
-            xlsx_path = out_dir / f"{stem}.xlsx"
-            wb.save(xlsx_path)
+            wb.save(path)
         except ImportError as exc:
-            # openpyxl is an optional dependency; absence is a skip, not a
-            # failed export.
             logger.debug("Excel export skipped: %s", exc)
         except Exception as exc:
-            export_failures.append(f"Excel export failed: {exc}")
-
-        for failure in export_failures:
-            logger.warning(failure)
-
-        if filtered:
-            logger.info(
-                "Filtered %d laptop/notebook listing(s) from the report",
-                len(filtered),
-            )
-        _prune_old_runs(report_dir, max(1, int(self.config.keep_runs)))
-        return str(json_path), str(md_path)
+            return f"Excel export failed: {exc}"
+        return None
 
     async def _describe_search_async(self, prompt: str | None) -> str:
         """Short kebab-case slug describing the search, from the LLM if possible."""

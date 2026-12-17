@@ -134,13 +134,9 @@ class Table:
         if not pk_cols:
             pk_cols = [self._pk_col()]
         set_clause = ",".join(f"{c}=?" for c in record.keys())
-        if len(pk_cols) == 1:
-            sql = f"UPDATE {self.name} SET {set_clause} WHERE {pk_cols[0]}=?"
-            params = [*list(record.values()), pk_value]
-        else:
-            # Composite pk not used by this codebase; fall back to first col.
-            sql = f"UPDATE {self.name} SET {set_clause} WHERE {pk_cols[0]}=?"
-            params = [*list(record.values()), pk_value]
+        # Lookup tables here use a single-column primary key.
+        sql = f"UPDATE {self.name} SET {set_clause} WHERE {pk_cols[0]}=?"
+        params = [*list(record.values()), pk_value]
         self.conn.execute(sql, params)
         self.conn.commit()
 

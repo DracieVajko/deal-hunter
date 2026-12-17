@@ -42,11 +42,7 @@ from src.cli.search_service import (
 
 
 def _load_config(*args, **kwargs):
-    config = load_config(*args, **kwargs)
-    from src.searcher.currency import set_rates
-
-    set_rates(getattr(getattr(config, "search", None), "currency_rates", None))
-    return config
+    return load_config(*args, **kwargs)
 
 
 logger = logging.getLogger(__name__)

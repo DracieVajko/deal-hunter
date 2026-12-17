@@ -78,10 +78,6 @@ class PlaywrightSearcher:
         browser_manager: BrowserManager
     ):
         self.config = config
-        # Apply configured currency rates so search paths that bypass the CLI
-        # _load_config wrapper (monitor/watch/history) still honour config.
-        from src.searcher.currency import set_rates
-        set_rates(getattr(getattr(config, "search", None), "currency_rates", None))
         self.llm = llm
         self.storage = storage
         self.browser_manager = browser_manager
@@ -834,6 +830,7 @@ class PlaywrightSearcher:
                     base_url=site.base_url,
                     currency=currency,
                     enrich_limit=getattr(self.config.search, "enrich_limit", 20),
+                    rates=getattr(self.config.search, "currency_rates", None),
                 )
             except ValueError:
                 if profile is None or not profile.is_runtime_ready:
@@ -845,6 +842,7 @@ class PlaywrightSearcher:
                     profile=profile,
                     currency=currency,
                     enrich_limit=getattr(self.config.search, "enrich_limit", 20),
+                    rates=getattr(self.config.search, "currency_rates", None),
                 )
 
             # Check cache before searching

@@ -113,7 +113,7 @@ class AlzaAdapter(BaseAdapter):
                 else ""
             )
 
-            signals = extract_price_signals(full_text, price_eur, original_currency)
+            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
             return Deal(
                 url=url.split("?")[0],
                 title=title,

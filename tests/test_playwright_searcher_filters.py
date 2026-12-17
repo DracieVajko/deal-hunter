@@ -157,10 +157,11 @@ class FakeBrowserManager:
 class FakeAdapter:
     instances: ClassVar[list] = []
 
-    def __init__(self, base_url=None, currency=None, enrich_limit=None):
+    def __init__(self, base_url=None, currency=None, enrich_limit=None, rates=None):
         self.base_url = base_url
         self.currency = currency
         self.enrich_limit = enrich_limit
+        self.rates = rates
         self.calls = []
         FakeAdapter.instances.append(self)
 

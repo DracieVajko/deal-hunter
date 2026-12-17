@@ -291,8 +291,12 @@ def _match_any(text: str, patterns: tuple[str, ...]) -> list[re.Match[str]]:
     return matches
 
 
-def _amount(text: str, default_currency: str) -> float | None:
-    detail = parse_price_detail(text, default_currency)
+def _amount(
+    text: str,
+    default_currency: str,
+    rates: dict[str, float] | None = None,
+) -> float | None:
+    detail = parse_price_detail(text, default_currency, rates)
     if detail is None:
         return None
     return detail[1]
@@ -311,6 +315,7 @@ def extract_price_signals(
     text: str,
     listed_price_eur: float,
     currency: str = "EUR",
+    rates: dict[str, float] | None = None,
 ) -> PriceSignals:
     """Scan a listing card for shipping, bundle, range and gated-price labels."""
     text = text or ""
@@ -336,14 +341,14 @@ def extract_price_signals(
         shipping_quote = ShippingQuote(cost_eur=0.0, is_free=True)
         confidence = 1.0
     elif shipping_range:
-        amount = _amount(shipping_range[0].group(0), currency)
+        amount = _amount(shipping_range[0].group(0), currency, rates)
         if amount is not None:
             shipping_quote = ShippingQuote(
                 cost_eur=amount, min_eur=amount, is_free=False
             )
             confidence = 1.0
     elif shipping:
-        amount = _amount(shipping[0].group(0), currency)
+        amount = _amount(shipping[0].group(0), currency, rates)
         if amount is not None:
             shipping_quote = ShippingQuote(cost_eur=amount, is_free=False)
             confidence = 1.0
@@ -386,7 +391,7 @@ def extract_price_signals(
 
     regular_price = None
     if original:
-        regular_price = _amount(original[0].group(0), currency)
+        regular_price = _amount(original[0].group(0), currency, rates)
         if regular_price is not None:
             confidence = 1.0
 

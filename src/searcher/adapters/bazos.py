@@ -277,7 +277,7 @@ class BazosAdapter(BaseAdapter):
             if url and not url.startswith("http"):
                 url = f"{self.base_url}{url}"
 
-            signals = extract_price_signals(full_text, price_eur, original_currency)
+            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
             return Deal(
                 url=url,
                 title=title.strip(),

@@ -189,7 +189,7 @@ class EbayAdapter(BaseAdapter):
             subtitle = " ".join((await subtitle_el.inner_text()).split()) if subtitle_el else ""
             condition = self._detect_condition(f"{title} {subtitle}")
             full_text = " ".join((await element.inner_text()).split())
-            signals = extract_price_signals(full_text, price_eur, original_currency)
+            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
 
             return Deal(
                 url=url.split("?")[0],

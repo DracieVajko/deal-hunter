@@ -26,40 +26,13 @@ DEFAULT_RATES: dict[str, float] = {
     "GBP": 1.16,
 }
 
-# Active rate table. ``set_rates`` replaces it from the config at startup.
-# ``None`` means "never configured": the built-in defaults are applied lazily
-# on first use so currency keeps working when ``load_config`` is never called.
-_RATES: dict[str, float] | None = None
-
-# Backwards-compatible alias for callers that read the module global directly.
-_rates = _RATES
-
-
-def _current_rates() -> dict[str, float]:
-    """Return the active rate table, materialising the defaults on first use."""
-    global _RATES, _rates  # noqa: PLW0603 - a single process-wide rate table is intended
-    if _RATES is None:
-        _RATES = dict(DEFAULT_RATES)
-    _rates = _RATES
-    return _RATES
-
-
-def set_rates(rates: dict[str, float] | None) -> None:
-    """Override the active rate table (called once with the config values)."""
-    global _RATES, _rates  # noqa: PLW0603 - a single process-wide rate table is intended
-    if not rates:
-        _RATES = dict(DEFAULT_RATES)
-        _rates = _RATES
-        return
+def merge_rates(rates: dict[str, float] | None = None) -> dict[str, float]:
+    """Return *rates* merged over the built-in defaults (never mutates input)."""
     merged = dict(DEFAULT_RATES)
-    merged.update({str(k).upper(): float(v) for k, v in rates.items()})
-    _RATES = merged
-    _rates = _RATES
+    if rates:
+        merged.update({str(k).upper(): float(v) for k, v in rates.items()})
+    return merged
 
-
-def get_rates() -> dict[str, float]:
-    """Return the active rate table, defaulting to the built-in rates."""
-    return dict(_current_rates())
 
 # Currency symbols and codes, longest first so "Kč" wins over a bare "K".
 _CURRENCY_TOKENS: tuple[tuple[str, str], ...] = (
@@ -140,7 +113,7 @@ def to_eur(
     currency: str | None = "EUR",
     rates: dict[str, float] | None = None,
 ) -> float:
-    """Convert *amount* to EUR using *rates* (defaults to the active _RATES table).
+    """Convert *amount* to EUR using *rates* (merged over DEFAULT_RATES).
 
     An unknown currency is treated as EUR: that is the historical behaviour
     of the adapters and keeps the price filters usable instead of dropping
@@ -150,7 +123,7 @@ def to_eur(
         return 0.0
     if not currency:
         return float(amount)
-    table = rates if rates is not None else _current_rates()
+    table = merge_rates(rates)
     rate = table.get(currency.upper())
     if rate is None:
         logger.debug("Unknown currency %s; treating the amount as EUR", currency)
@@ -203,12 +176,12 @@ def parse_price_detail(
             if match:
                 num = parse_number(match.group(1))
                 if num is not None:
-                    return num, to_eur(num, code), code
+                    return num, to_eur(num, code, rates), code
             # If no number before, try after the currency symbol
             after = text[idx + len(token):]
             num = parse_number(after)
             if num is not None:
-                return num, to_eur(num, code), code
+                return num, to_eur(num, code, rates), code
 
     # Fallback: no currency symbol found, use first number and default currency
     amount = parse_number(text)
@@ -221,9 +194,8 @@ def parse_price_detail(
 __all__ = [
     "DEFAULT_RATES",
     "detect_currency",
-    "get_rates",
+    "merge_rates",
     "parse_price",
     "parse_price_detail",
-    "set_rates",
     "to_eur",
 ]

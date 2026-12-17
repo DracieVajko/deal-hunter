@@ -156,7 +156,7 @@ class AmazonAdapter(BaseAdapter):
 
             full_text = " ".join((await element.inner_text()).split())
             condition = self._detect_condition(f"{title} {full_text}")
-            signals = extract_price_signals(full_text, price_eur, original_currency)
+            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
 
             return Deal(
                 url=url.split("?")[0],

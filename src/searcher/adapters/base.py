@@ -5,7 +5,7 @@ from playwright.async_api import ElementHandle, Page
 
 from src.config.models import Category, Condition
 from src.domain.deal import Deal
-from src.searcher.currency import parse_number, parse_price_detail
+from src.searcher.currency import merge_rates, parse_number, parse_price_detail
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
@@ -46,6 +46,7 @@ class BaseAdapter(ABC):
         base_url: str | None = None,
         currency: str | None = None,
         enrich_limit: int | None = None,
+        rates: dict[str, float] | None = None,
     ):
         """Allow a site entry to override the adapter's default country domain.
 
@@ -56,6 +57,8 @@ class BaseAdapter(ABC):
         self.currency = (currency or type(self).currency or "EUR").upper()
         # Detail pages fetched per search; defaults to one full page of results.
         self.enrich_limit = enrich_limit or 20
+        # Explicit conversion table (config search.currency_rates merged over defaults).
+        self.rates = merge_rates(rates) if rates is not None else None
 
     @abstractmethod
     async def search(
@@ -144,7 +147,7 @@ class BaseAdapter(ABC):
         The adapter's own currency is used when the price text carries no
         symbol, which is the normal case on Czech portals.
         """
-        detail = parse_price_detail(text, self.currency)
+        detail = parse_price_detail(text, self.currency, self.rates)
         if detail is None:
             return None
         original, eur, currency = detail
@@ -170,7 +173,7 @@ class BaseAdapter(ABC):
         """
         from src.searcher.pricing import build_price_quote, extract_price_signals
 
-        signals = extract_price_signals(card_text, price_eur, original_currency)
+        signals = extract_price_signals(card_text, price_eur, original_currency, rates=self.rates)
         return build_price_quote(
             price_eur,
             kind=signals.kind,

@@ -32,8 +32,9 @@ class ProfileAdapter(BaseAdapter):
         profile: SiteProfile | None = None,
         currency: str | None = None,
         enrich_limit: int | None = None,
+        rates: dict[str, float] | None = None,
     ):
-        super().__init__(base_url, currency, enrich_limit)
+        super().__init__(base_url, currency, enrich_limit, rates)
         self.profile = profile
         if profile is not None:
             self.name = profile.site_id
@@ -165,7 +166,7 @@ class ProfileAdapter(BaseAdapter):
             if image:
                 metadata["image"] = image
 
-            signals = extract_price_signals(full_text, price_eur, original_currency)
+            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
             return Deal(
                 url=url.split("?")[0],
                 title=title,

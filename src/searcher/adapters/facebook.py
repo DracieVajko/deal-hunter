@@ -35,37 +35,11 @@ class FacebookAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        if not await self._navigate(
-            page, query, filters, category, profile,
-            wait_until="networkidle", timeout=45000,
-        ):
-            return []
-
-        blocked = await self.detect_block(page)
-        if blocked:
-            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
-
-        try:
-            await page.wait_for_selector(self.results_selector, timeout=20000)
-        except PlaywrightError as e:
-            logger.debug(f"[{self.name}] results not found: {e}")
-            return []
-
-        applied = await self._apply_filters(page, filters, profile)
-        if applied:
-            try:
-                await page.wait_for_selector(self.results_selector, timeout=10000)
-            except PlaywrightError as e:
-                logger.debug(f"[{self.name}] filtered results not found: {e}")
-                return []
-
-        deals = []
-        elements = await page.query_selector_all(self.item_selector)
-        for el in elements[:max_results]:
-            deal = await self.extract_deal(page, el)
-            if deal:
-                deals.append(deal)
-        return deals
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile,
+            navigate_kwargs={"wait_until": "networkidle", "timeout": 45000},
+            wait_selector=self.results_selector,
+        )
 
     def default_search_url(self, query: str) -> str:
         base = self.base_url.rstrip("/")

@@ -48,36 +48,9 @@ class AmazonAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        try:
-            await self._goto_search(page, query, filters, category, profile)
-        except PlaywrightError as exc:
-            logger.debug("[%s] navigation failed: %s", self.name, exc)
-            return []
-
-        blocked = await self.detect_block(page)
-        if blocked:
-            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
-
-        try:
-            await page.wait_for_selector(self.item_selector, timeout=20000)
-        except PlaywrightError as exc:
-            logger.debug("[%s] results not found: %s", self.name, exc)
-            return []
-
-        applied = await self._apply_filters(page, filters, profile)
-        if applied:
-            try:
-                await page.wait_for_selector(self.item_selector, timeout=10000)
-            except PlaywrightError as exc:
-                logger.debug("[%s] filtered results not found: %s", self.name, exc)
-                return []
-
-        deals: list[Deal] = []
-        for element in (await page.query_selector_all(self.item_selector))[:max_results]:
-            deal = await self.extract_deal(page, element)
-            if deal is not None:
-                deals.append(deal)
-        return deals
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile
+        )
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/s?k={quote_plus(query)}"

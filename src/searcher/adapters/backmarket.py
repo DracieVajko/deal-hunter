@@ -35,36 +35,10 @@ class BackMarketAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        if not await self._navigate(page, query, filters, category, profile):
-            return []
-
-        # BackMarket sits behind a Cloudflare interstitial that does not clear
-        # for automated sessions. Fail fast with the reason instead of burning
-        # the full selector timeout on every run.
-        blocked = await self.detect_block(page)
-        if blocked:
-            raise SiteBlockedError(f"{self.name}: {blocked} (session cannot be scraped)")  # noqa: TRY003
-
-        try:
-            await page.wait_for_selector(self.item_selector, timeout=20000)
-        except PlaywrightError as e:
-            logger.debug(f"[{self.name}] results not found: {e}")
-            return []
-
-        applied = await self._apply_filters(page, filters, profile)
-        if applied:
-            try:
-                await page.wait_for_selector(self.item_selector, timeout=10000)
-            except PlaywrightError as e:
-                logger.debug(f"[{self.name}] filtered results not found: {e}")
-                return []
-
-        deals = []
-        for el in (await page.query_selector_all(self.item_selector))[:max_results]:
-            deal = await self.extract_deal(page, el)
-            if deal:
-                deals.append(deal)
-        return deals
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile,
+            blocked_suffix="session cannot be scraped",
+        )
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/sk-sk/search?q={quote_plus(query)}"

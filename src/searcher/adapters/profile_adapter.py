@@ -67,39 +67,10 @@ class ProfileAdapter(BaseAdapter):
         if profile is None or not profile.is_runtime_ready:
             return []
         self.profile = profile
-
-        try:
-            await self._goto_search(page, query, filters, category, profile)
-        except PlaywrightError as exc:
-            logger.debug("[%s] navigation failed: %s", profile.site_id, exc)
-            return []
-
-        blocked = await self.detect_block(page)
-        if blocked:
-            raise SiteBlockedError(f"{profile.site_id}: {blocked}")  # noqa: TRY003
-
-        if self.item_selector:
-            try:
-                await page.wait_for_selector(self.item_selector, timeout=20000)
-            except PlaywrightError as exc:
-                logger.debug("[%s] results not found: %s", profile.site_id, exc)
-                return []
-
-        applied = await self._apply_filters(page, filters, profile)
-        if applied and self.item_selector:
-            try:
-                await page.wait_for_selector(self.item_selector, timeout=10000)
-            except PlaywrightError as exc:
-                logger.debug("[%s] filtered results not found: %s", profile.site_id, exc)
-                return []
-
-        elements = await page.query_selector_all(self.item_selector) if self.item_selector else []
-        deals: list[Deal] = []
-        for element in elements[:max_results]:
-            deal = await self.extract_deal(page, element)
-            if deal is not None:
-                deals.append(deal)
-        return deals
+        self.name = profile.site_id
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile
+        )
 
     async def _text(self, element, selector: str | None) -> str:
         if not selector:

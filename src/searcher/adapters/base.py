@@ -97,6 +97,59 @@ class BaseAdapter(ABC):
         """Adapter-specific URL used when no profile supplies one."""
         return ""
 
+    async def _search_cards(
+        self,
+        page: Page,
+        query: str,
+        max_results: int = 20,
+        filters: SearchFilters | None = None,
+        category: str = "any",
+        profile: SiteProfile | None = None,
+        *,
+        navigate_kwargs: dict | None = None,
+        wait_selector: str | None = None,
+        first_timeout: int = 20000,
+        filter_timeout: int = 10000,
+        blocked_suffix: str = "",
+    ) -> list[Deal]:
+        """Shared search scaffold: navigate, block-check, wait, filter, extract."""
+        if not await self._navigate(
+            page, query, filters, category, profile, **(navigate_kwargs or {})
+        ):
+            return []
+        blocked = await self.detect_block(page)
+        if blocked:
+            suffix = f" ({blocked_suffix})" if blocked_suffix else ""
+            raise SiteBlockedError(f"{self.name}: {blocked}{suffix}")  # noqa: TRY003
+
+        selector = wait_selector or self.item_selector
+        if selector:
+            try:
+                await page.wait_for_selector(selector, timeout=first_timeout)
+            except PlaywrightError as exc:
+                logger.debug("[%s] results not found: %s", self.name, exc)
+                return []
+
+        applied = await self._apply_filters(page, filters, profile)
+        if applied and selector:
+            try:
+                await page.wait_for_selector(selector, timeout=filter_timeout)
+            except PlaywrightError as exc:
+                logger.debug("[%s] filtered results not found: %s", self.name, exc)
+                return []
+
+        elements = (
+            await page.query_selector_all(self.item_selector)
+            if self.item_selector
+            else []
+        )
+        deals: list[Deal] = []
+        for element in elements[:max_results]:
+            deal = await self.extract_deal(page, element)
+            if deal is not None:
+                deals.append(deal)
+        return deals
+
     async def _navigate(
         self,
         page: Page,

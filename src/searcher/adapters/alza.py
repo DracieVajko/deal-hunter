@@ -36,34 +36,9 @@ class AlzaAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        # /search is a 404 on alza.sk; the real endpoint is /search.htm?exps=
-        if not await self._navigate(page, query, filters, category, profile):
-            return []
-
-        blocked = await self.detect_block(page)
-        if blocked:
-            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
-
-        try:
-            await page.wait_for_selector(self.item_selector, timeout=20000)
-        except PlaywrightError as e:
-            logger.debug(f"[{self.name}] results not found: {e}")
-            return []
-
-        applied = await self._apply_filters(page, filters, profile)
-        if applied:
-            try:
-                await page.wait_for_selector(self.item_selector, timeout=10000)
-            except PlaywrightError as e:
-                logger.debug(f"[{self.name}] filtered results not found: {e}")
-                return []
-
-        deals = []
-        for el in (await page.query_selector_all(self.item_selector))[:max_results]:
-            deal = await self.extract_deal(page, el)
-            if deal:
-                deals.append(deal)
-        return deals
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile
+        )
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/search.htm?exps={quote_plus(query)}"

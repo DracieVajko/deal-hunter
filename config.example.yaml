@@ -137,7 +137,7 @@ search:
       currency: "CZK"
     - name: "aliexpress"
       base_url: "https://www.aliexpress.com"
-      enabled: false
+      enabled: true
       adapter_class: "aliexpress"
       categories: ["electronics", "appliances", "auto", "general", "home", "hobby"]
       conditions: ["new"]

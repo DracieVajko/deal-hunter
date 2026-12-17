@@ -9,6 +9,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
 from .base import BaseAdapter, Deal, SiteBlockedError
+from src.searcher.pricing import extract_price_signals
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,8 @@ class BackMarketAdapter(BaseAdapter):
             if not url.startswith("http"):
                 url = f"{self.base_url}{url}"
 
+            full_text = " ".join((await element.inner_text()).split())
+
             return Deal(
                 url=url.split("?")[0],
                 title=title,
@@ -109,9 +112,16 @@ class BackMarketAdapter(BaseAdapter):
                     "source": "backmarket",
                     "original_price": original_price,
                     "original_currency": original_currency,
+                    "card_text": full_text[:2000],
                 },
                 original_price=original_price,
                 original_currency=original_currency,
+                price_quote=self.build_price_quote_from_card(
+                    price_eur,
+                    original_price=original_price,
+                    original_currency=original_currency,
+                    card_text=full_text,
+                ),
             )
         except (PlaywrightError, ValueError, AttributeError, TypeError) as e:
             logger.debug(f"[{self.name}] Extract error: {e}")

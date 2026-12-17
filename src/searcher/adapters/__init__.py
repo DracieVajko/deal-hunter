@@ -4,6 +4,7 @@ import importlib.metadata as _md
 import logging
 
 from .alza import AlzaAdapter
+from .aliexpress import AliExpressAdapter
 from .amazon import AmazonAdapter
 from .backmarket import BackMarketAdapter
 from .base import BaseAdapter, Deal, SiteBlockedError
@@ -51,6 +52,7 @@ class _AdapterRegistry(dict[str, type]):
 ADAPTER_REGISTRY: dict[str, type[BaseAdapter]] = _AdapterRegistry(
     {
         "alza": AlzaAdapter,
+        "aliexpress": AliExpressAdapter,
         "amazon": AmazonAdapter,
         "bazos": BazosAdapter,
         "backmarket": BackMarketAdapter,
@@ -88,6 +90,7 @@ load_entry_point_adapters()
 __all__ = [
     "ADAPTER_REGISTRY",
     "AlzaAdapter",
+    "AliExpressAdapter",
     "AmazonAdapter",
     "BackMarketAdapter",
     "BaseAdapter",

@@ -155,3 +155,33 @@ class BaseAdapter(ABC):
         """Parse the first price out of adapter text via the shared parser."""
         return parse_number(text)
 
+    def build_price_quote_from_card(
+        self,
+        price_eur: float,
+        *,
+        original_price: float | None = None,
+        original_currency: str = "EUR",
+        card_text: str = "",
+    ):
+        """Build a PriceQuote from the card's extracted data.
+
+        Uses deterministic regex extraction (extract_price_signals) to detect
+        shipping, bundles, price ranges, promos, etc. from the card text.
+        """
+        from src.searcher.pricing import build_price_quote, extract_price_signals
+
+        signals = extract_price_signals(card_text, price_eur, original_currency)
+        return build_price_quote(
+            price_eur,
+            kind=signals.kind,
+            shipping=signals.shipping,
+            bundle=signals.bundle,
+            price_from=signals.price_from,
+            price_max_eur=signals.price_max_eur,
+            regular_price_eur=signals.regular_price_eur,
+            evidence=signals.evidence,
+            source="regex",
+            confidence=signals.confidence,
+            warnings=signals.warnings,
+        )
+

@@ -16,7 +16,7 @@ certifi>=2026.11.20
 idna>=3.22
 
 # Testing dependencies
-pytest>=8.0.0
+pytest>=9.2.0
 pytest-cov>=7.1.0
 pytest-asyncio
 

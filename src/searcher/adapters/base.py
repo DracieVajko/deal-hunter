@@ -120,14 +120,10 @@ class BaseAdapter(ABC):
         ...
 
     def matches_condition(self, condition: Condition | str) -> bool:
-        if condition == Condition.ANY:
-            return True
-        return condition in self.supported_conditions
+        return condition == Condition.ANY or condition in self.supported_conditions
 
     def matches_category(self, category: Category | str) -> bool:
-        if category == Category.ANY:
-            return True
-        return category in self.supported_categories
+        return category == Category.ANY or category in self.supported_categories
 
     async def detect_block(self, page: Page) -> str | None:
         """Return a human-readable reason if the page is an anti-bot interstitial.

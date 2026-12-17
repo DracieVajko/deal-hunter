@@ -3,17 +3,12 @@
 import pytest
 
 import src.llm.client as mod
-from src.config.models import LLMAPIConfig
+from src.config.models import LLMAPIConfig, LLMConfig
 from src.llm.client import LLMClient, _content_from
 
 
 class Cfg:
-    class llm:
-        local = []
-        api_fallback = []
-        openrouter = None
-        gemini = None
-        mistral = None
+    llm = LLMConfig()
 
 
 def make(providers):

@@ -6,14 +6,13 @@ import pytest
 import requests
 
 import src.llm.client as mod
+from src.config.models import LLMConfig
 from src.llm.client import LLMClient, _content_from_gemini
 
 
 class Cfg:
     def __init__(self):
-        self.llm = SimpleNamespace(
-            local=[], api_fallback=[], openrouter=None, gemini=None, mistral=None
-        )
+        self.llm = LLMConfig()
 
 
 def gemini_response(parts):

@@ -60,7 +60,7 @@ async def _monitor_async(
 
     # Notification manager from config
     notif = NotificationManager(
-        cooldown_seconds=getattr(config.notifications, "default_cooldown_seconds", 3600),
+        cooldown_seconds=config.notifications.default_cooldown_seconds,
     )
     notif.add_channel(ConsoleChannel())
     try:
@@ -75,7 +75,7 @@ async def _monitor_async(
         logger.debug("Email channel init skipped: %s", exc)
     try:
         from src.notifications.channels.webhook import WebhookChannel
-        for ch in getattr(config.notifications, "channels", []) or []:
+        for ch in config.notifications.channels:
             if ch.type == "webhook":
                 url = (ch.settings or {}).get("url")
                 if not url:
@@ -86,7 +86,7 @@ async def _monitor_async(
         logger.debug("Webhook channel init skipped: %s", exc)
     try:
         from src.notifications.channels.discord import DiscordChannel
-        for ch in getattr(config.notifications, "channels", []) or []:
+        for ch in config.notifications.channels:
             if ch.type == "discord":
                 url = (ch.settings or {}).get("webhook_url")
                 if not url:

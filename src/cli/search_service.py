@@ -64,7 +64,7 @@ def build_notification_manager(config: AppConfig) -> NotificationManager:
 
     nm = NotificationManager()
     nm.add_channel(ConsoleChannel())
-    for ch in getattr(config.notifications, "channels", []) or []:
+    for ch in config.notifications.channels:
         ctype = (ch.type or "console").lower()
         try:
             if ctype == "console":

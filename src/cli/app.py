@@ -106,10 +106,10 @@ def _validate_category_arg(category: str | None) -> None:
 def _available_llm_backends(config) -> list[str]:
     """Return the LLM backends that are configured and usable."""
     backends: list[str] = []
-    if getattr(config.llm, "local", None):
+    if config.llm.local:
         backends.append("local")
     cloud_ok = False
-    for api in getattr(config.llm, "api_fallback", []) or []:
+    for api in config.llm.api_fallback:
         if os.environ.get(api.api_key_env, ""):
             cloud_ok = True
             break
@@ -649,7 +649,7 @@ def local_state():
     coord = llm._coordinator
     if coord is None:
         return
-    our = {getattr(model, "model", "") for model in llm.llm_config.local}
+    our = {model.model for model in llm.llm_config.local}
     foreign = coord.foreign_models(our)
     typer.echo(f"\npolicy      : {coord.policy}")
     typer.echo(f"quiet window: {coord.quiet_seconds}s")

@@ -88,7 +88,6 @@ class PlaywrightSearcher:
         # Diamond Search setup
         self.diamond_search_enabled = (
             DIAMOND_SEARCH_AVAILABLE and 
-            getattr(config.search, 'diamond_search', None) and 
             config.search.diamond_search.enabled
         )
         self.health = SelectorHealthTracker()
@@ -101,7 +100,7 @@ class PlaywrightSearcher:
         self._site_selection_requested = False
         self._query_language_cache: dict[tuple[str, str], str] = {}
         self._search_cache = SearchCache(
-            ttl_seconds=getattr(config.search, "cache_ttl_seconds", 3600)
+            ttl_seconds=config.search.cache_ttl_seconds
         )
         if self.diamond_search_enabled:
             self._init_diamond_agents()
@@ -350,8 +349,8 @@ class PlaywrightSearcher:
             selected = [by_name[name] for name in sorted(requested) if name in by_name]
             reasoning = "Requested by the user: " + ", ".join(sorted(requested))
         else:
-            user_country = getattr(self.config.search, "user_country", "SK") or "SK"
-            max_sites = getattr(self.config.search, "max_sites", 0) or 0
+            user_country = self.config.search.user_country or "SK"
+            max_sites = self.config.search.max_sites or 0
             picked, reasoning = await self._site_selector.select(
                 candidates,
                 prompt=prompt,
@@ -399,8 +398,8 @@ class PlaywrightSearcher:
         self._skipped_sites = []
         self._last_selected_sites = []
 
-        max_rounds = getattr(self.config.search, "max_rounds", 3)
-        retry_on_empty = getattr(self.config.search, "retry_on_empty", True)
+        max_rounds = self.config.search.max_rounds
+        retry_on_empty = self.config.search.retry_on_empty
 
         # Query ladder. The model's own phrasing first, then deterministic
         # keyword queries of decreasing specificity. Without this, one bad
@@ -655,7 +654,7 @@ class PlaywrightSearcher:
         if not sites:
             return []
 
-        base = max(1, int(getattr(self.config.search, "concurrency", 3)))
+        base = max(1, int(self.config.search.concurrency))
         global_semaphore = asyncio.Semaphore(base)
         # Degraded sites (2-4 consecutive failures) may run in parallel, but
         # only half as many at a time as healthy ones.
@@ -829,8 +828,8 @@ class PlaywrightSearcher:
                 adapter = adapter_cls(
                     base_url=site.base_url,
                     currency=currency,
-                    enrich_limit=getattr(self.config.search, "enrich_limit", 20),
-                    rates=getattr(self.config.search, "currency_rates", None),
+                    enrich_limit=self.config.search.enrich_limit,
+                    rates=self.config.search.currency_rates,
                 )
             except ValueError:
                 if profile is None or not profile.is_runtime_ready:
@@ -841,8 +840,8 @@ class PlaywrightSearcher:
                     base_url=site.base_url,
                     profile=profile,
                     currency=currency,
-                    enrich_limit=getattr(self.config.search, "enrich_limit", 20),
-                    rates=getattr(self.config.search, "currency_rates", None),
+                    enrich_limit=self.config.search.enrich_limit,
+                    rates=self.config.search.currency_rates,
                 )
 
             # Check cache before searching
@@ -897,7 +896,7 @@ class PlaywrightSearcher:
                     return []
 
             # Pagination: scrape additional pages up to the limit
-            max_pages = int(getattr(self.config.search, "pages_per_site", 3))
+            max_pages = int(self.config.search.pages_per_site)
             if max_pages > 1:
                 async def search_action(p: Page) -> list[Deal]:
                     return await adapter.search(

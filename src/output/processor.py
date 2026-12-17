@@ -66,12 +66,12 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         self.brand_filter = brand_filter
         # --domain / output.domain from the CLI; None means auto-detect.
         # The CLI value overrides this one when it is given.
-        self.domain_override = getattr(self.config, "domain", "") or None
+        self.domain_override = self.config.domain or None
         # Where AI drafts are cached; a test may point it at a temp dir.
         self.draft_dir = AI_DRAFT_DIR
         # Determine user's preferred output currency
         self.output_currency = (
-            getattr(getattr(self.full_config, "search", None), "default_currency", "") or ""
+            self.full_config.search.default_currency or ""
         ).upper() or "EUR"
 
     def _format_price(self, deal) -> tuple[float, str]:
@@ -89,7 +89,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         if self.output_currency == "EUR":
             return amount_eur, "EUR"
         # Convert from EUR to target currency
-        rates = getattr(getattr(self.full_config, "search", None), "currency_rates", {})
+        rates = self.full_config.search.currency_rates
         rate = rates.get(self.output_currency, 1.0)
         if rate <= 0:
             rate = 1.0
@@ -261,7 +261,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         # instead of keeping an arbitrary search order.
         relevant.sort(key=lambda analysis: analysis.score, reverse=True)
 
-        top_n = getattr(getattr(self.full_config, "search", None), "winners_count", 3)
+        top_n = self.full_config.search.winners_count
 
         # LLM-based winner selection: cheapest, best overall, best price/performance.
         # Falls back to score order when no LLM is available or the call fails.
@@ -394,7 +394,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
                 "Filtered %d laptop/notebook listing(s) from the report",
                 len(filtered),
             )
-        _prune_old_runs(report_dir, max(1, int(getattr(self.config, "keep_runs", 5) or 5)))
+        _prune_old_runs(report_dir, max(1, int(self.config.keep_runs)))
         return str(json_path), str(md_path)
 
     async def _describe_search_async(self, prompt: str | None) -> str:
@@ -483,10 +483,10 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
     def _collect_sources(
         self, analyses: list[DealAnalysis]
     ) -> list[tuple[str, WebSource]]:
-        search_config = getattr(self.full_config, "search", None)
-        if not getattr(search_config, "sources", True):
+        search_config = self.full_config.search
+        if not search_config.sources:
             return []
-        limit = max(1, int(getattr(search_config, "source_count", 5)))
+        limit = max(1, int(search_config.source_count))
         collected: list[tuple[str, WebSource]] = []
         seen: set[str] = set()
         for analysis in analyses:

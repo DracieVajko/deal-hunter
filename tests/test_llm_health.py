@@ -5,16 +5,14 @@ from types import SimpleNamespace
 import pytest
 import requests
 
-from src.config.models import LLMAPIConfig, LLMLocalConfig
+from src.config.models import LLMAPIConfig, LLMLocalConfig, LLMConfig
 from src.llm import health
 from src.llm.client import LLMClient
 
 
 class Cfg:
     def __init__(self):
-        self.llm = SimpleNamespace(
-            local=[], api_fallback=[], openrouter=None, gemini=None, mistral=None
-        )
+        self.llm = LLMConfig()
 
 
 def make_config(providers=(), locals_=()):

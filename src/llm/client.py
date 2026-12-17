@@ -246,7 +246,7 @@ class LLMClient:
 
     def _build_monitor(self):
         """Create a LocalModelMonitor from config (or None if disabled)."""
-        coord = getattr(self.llm_config, "local_coordination", None)
+        coord = self.llm_config.local_coordination
         if coord is None or not getattr(coord, "enabled", True):
             return None
         try:
@@ -295,7 +295,7 @@ class LLMClient:
             policy = self._local_policy_override.strip().lower()
         else:
             policy = os.environ.get("ADS_LOCAL_POLICY")
-        coord = getattr(self.llm_config, "local_coordination", None)
+        coord = self.llm_config.local_coordination
         if policy:
             policy = policy.strip().lower()
         elif coord is None:
@@ -617,14 +617,14 @@ class LLMClient:
                     temperature: float = 0.3) -> str:
         """Unified chat method with fallback chain."""
         # Try local LLMs first, but only when the backend is free.
-        our_models = {getattr(model, "model", "") for model in self.llm_config.local}
+        our_models = {model.model for model in self.llm_config.local}
         if self._coordinator is not None:
             safe, reason = self._coordinator.check_policy(our_models)
             if not safe:
                 logger.info("Skipping local LLMs: %s", reason)
                 self.llm_config.local = []
         # Monitor: wait for a slot if the backend is busy.
-        if getattr(self, "_monitor", None) is not None and self.llm_config.local:
+        if self._monitor is not None and self.llm_config.local:
             for local in self.llm_config.local:
                 ok, reason = await self._monitor.acquire(local.model, local.type if local.type != "lmstudio" else "lmstudio")
                 if not ok:
@@ -1146,13 +1146,10 @@ class LLMClient:
         # max_tokens (20-300) the answer is cut off entirely, so the reply
         # looks empty even though the model answered 200 OK. Give the model
         # room to think *and* answer by adding the configured reasoning budget.
-        llm_config = getattr(self, "llm_config", None)
-        reasoning_enabled = True
-        reasoning_budget = 0
-        if llm_config is not None:
-            reasoning_enabled = getattr(llm_config, "reasoning_enabled", True)
-            raw_budget = getattr(llm_config, "reasoning_token_budget", 0) or 0
-            reasoning_budget = min(raw_budget, 2000)
+        llm_config = self.llm_config
+        reasoning_enabled = llm_config.reasoning_enabled
+        raw_budget = llm_config.reasoning_token_budget or 0
+        reasoning_budget = min(raw_budget, 2000)
         if reasoning_enabled and reasoning_budget > 0:
             effective_max_tokens = max(max_tokens, max_tokens + reasoning_budget)
         else:
@@ -1176,10 +1173,9 @@ class LLMClient:
             payload["chat_template_kwargs"] = {"enable_thinking": False}
         # Pass reasoning_effort when configured; ignored by backends that
         # do not support it.
-        if llm_config is not None:
-            effort = getattr(llm_config, "reasoning_effort", None)
-            if effort:
-                payload["reasoning_effort"] = effort
+        effort = llm_config.reasoning_effort
+        if effort:
+            payload["reasoning_effort"] = effort
 
         # Local inference may need a long prefill/load window (see local_timeout()).
         loop = asyncio.get_event_loop()

@@ -24,7 +24,7 @@ def _port_from(endpoint: str | None) -> int | None:
 
 def _image_block_arg(browser_config) -> list[str]:
     """Chromium flag that disables image loading; empty when not requested."""
-    if getattr(browser_config, "block_images", True):
+    if browser_config.block_images:
         # Engine-level switch: images are never fetched or decoded, so it costs
         # no request interception. DOM attributes such as <img src> stay intact.
         return ["--blink-settings=imagesEnabled=false"]

@@ -43,7 +43,7 @@ class BarrierAdapter:
     timeouts = 0
     both_started: ClassVar[asyncio.Event]
 
-    def __init__(self, base_url=None, currency=None, enrich_limit=None):
+    def __init__(self, base_url=None, currency=None, enrich_limit=None, rates=None):
         self.base_url = base_url
         self.calls = []
         type(self).instances.append(self)

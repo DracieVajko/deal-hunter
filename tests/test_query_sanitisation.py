@@ -2,6 +2,7 @@
 
 import pytest
 
+from src.config.models import LLMConfig
 from src.llm.client import LLMClient
 
 clean = LLMClient._clean_query
@@ -53,9 +54,7 @@ def test_never_contains_newlines_or_markers():
 
 @pytest.mark.asyncio
 async def test_generate_query_is_sanitised(monkeypatch):
-    cfg = type("C", (), {"llm": type("L", (), {"local": [], "api_fallback": [],
-                                                "openrouter": None, "gemini": None,
-                                                "mistral": None})()})()
+    cfg = type("C", (), {"llm": LLMConfig()})()
     llm = LLMClient(cfg)
 
     async def fake_chat(system, user, max_tokens=100):
@@ -68,9 +67,7 @@ async def test_generate_query_is_sanitised(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_refine_query_is_sanitised(monkeypatch):
-    cfg = type("C", (), {"llm": type("L", (), {"local": [], "api_fallback": [],
-                                                "openrouter": None, "gemini": None,
-                                                "mistral": None})()})()
+    cfg = type("C", (), {"llm": LLMConfig()})()
     llm = LLMClient(cfg)
 
     async def fake_chat(system, user, max_tokens=100):

@@ -2,28 +2,13 @@
 
 import pytest
 
+from src.config.models import LLMConfig
 from src.llm.client import LLMClient
 from src.searcher.pricing import validate_price_classification
 
 
 def _client():
-    cfg = type(
-        "C",
-        (),
-        {
-            "llm": type(
-                "L",
-                (),
-                {
-                    "local": [],
-                    "api_fallback": [],
-                    "openrouter": None,
-                    "gemini": None,
-                    "mistral": None,
-                },
-            )()
-        },
-    )()
+    cfg = type("C", (), {"llm": LLMConfig()})()
     return LLMClient(cfg)
 
 

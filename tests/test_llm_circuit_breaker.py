@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 import src.llm.client as mod
-from src.config.models import LLMAPIConfig, LLMLocalConfig
+from src.config.models import LLMAPIConfig, LLMLocalConfig, LLMConfig
 from src.llm.client import LLMClient, LocalCircuitBreaker
 
 
@@ -40,9 +40,7 @@ def test_breaker_cooldown_expiry_allows_probe(monkeypatch):
 
 class Cfg:
     def __init__(self):
-        self.llm = SimpleNamespace(
-            local=[], api_fallback=[], openrouter=None, gemini=None, mistral=None
-        )
+        self.llm = LLMConfig()
 
 
 @pytest.mark.asyncio

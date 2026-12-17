@@ -201,11 +201,15 @@ def watch(
     """Watch specific product URLs: track price/stock and find alternatives."""
     collected = list(urls or [])
     if watchlist:
-        with open(watchlist, encoding="utf-8") as fh:
-            for line in fh:
-                line = line.strip()
-                if line and not line.startswith("#"):
-                    collected.append(line)
+        try:
+            with open(watchlist, encoding="utf-8") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        collected.append(line)
+        except OSError as exc:
+            typer.echo(f"Error: could not read watchlist '{watchlist}': {exc}", err=True)
+            raise typer.Exit(1) from None
     if not collected:
         typer.echo("Error: provide --url or --watchlist", err=True)
         raise typer.Exit(1)

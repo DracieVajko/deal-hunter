@@ -91,8 +91,12 @@ def schedule_add(
 ):
     """Pridať geplánované vyhľadávanie."""
     if prompt_file:
-        data = yaml.safe_load(Path(prompt_file).read_text(encoding="utf-8")) or {}
-        prompt = str(data.get("prompt") or "").strip()
+        try:
+            data = yaml.safe_load(Path(prompt_file).read_text(encoding="utf-8")) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            typer.echo(f"Error: could not read prompt file '{prompt_file}': {exc}", err=True)
+            raise typer.Exit(1) from None
+        prompt = str(data.get("prompt") or "").strip() if isinstance(data, dict) else ""
     if not prompt:
         typer.echo("Error: zadaj --prompt alebo --prompt-file", err=True)
         raise typer.Exit(1)

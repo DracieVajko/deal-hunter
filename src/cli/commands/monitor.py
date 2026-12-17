@@ -5,6 +5,7 @@ import logging
 from pathlib import Path
 
 import typer
+import yaml
 
 from src.browser.manager import BrowserManager
 from src.config import load_config
@@ -63,7 +64,11 @@ async def _monitor_async(
 
     # Resolve prompt
     if prompt_file:
-        prompt = await asyncio.to_thread(_load_prompt_from_file, prompt_file)
+        try:
+            prompt = await asyncio.to_thread(_load_prompt_from_file, prompt_file)
+        except (OSError, yaml.YAMLError) as exc:
+            typer.echo(f"Error: could not read prompt file '{prompt_file}': {exc}", err=True)
+            raise typer.Exit(1) from None
     else:
         typer.echo("Error: Provide --prompt-file for monitoring mode", err=True)
         raise typer.Exit(1)

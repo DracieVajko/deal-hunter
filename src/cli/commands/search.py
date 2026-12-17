@@ -436,9 +436,14 @@ async def run_async(
 
     if prompt_file:
         import yaml
-        with open(prompt_file) as f:  # noqa: ASYNC230 - small CLI startup read
-            data = yaml.safe_load(f)
-            prompt = data.get("prompt", "")
+
+        try:
+            with open(prompt_file) as f:  # noqa: ASYNC230 - small CLI startup read
+                data = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError) as exc:
+            typer.echo(f"Error: could not read prompt file '{prompt_file}': {exc}", err=True)
+            raise typer.Exit(1) from None
+        prompt = data.get("prompt", "") if isinstance(data, dict) else ""
     if not prompt:
         typer.echo("Error: Provide --prompt or --prompt-file", err=True)
         raise typer.Exit(1)

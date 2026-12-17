@@ -1,0 +1,96 @@
+import logging
+from typing import ClassVar
+from urllib.parse import quote_plus
+
+from playwright.async_api import Error as PlaywrightError
+from playwright.async_api import Page
+
+from src.searcher.filters import SearchFilters
+from src.searcher.site_profiles import SiteProfile
+
+from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
+from src.searcher.pricing import extract_price_signals
+
+logger = logging.getLogger(__name__)
+
+
+class BackMarketAdapter(BaseAdapter):
+    name = "backmarket"
+    base_url = "https://www.backmarket.sk"
+    # The locale-aware path is /sk-sk/search (not /search).
+    results_selector = '[data-testid="product-card"]'
+    item_selector = '[data-testid="product-card"]'
+    supported_conditions: ClassVar[list[str]] = ["refurbished"]
+    supported_categories: ClassVar[list[str]] = ["electronics"]
+    seller_type = "marketplace"
+    has_warranty = True
+    warranty_note = "BackMarket provides its own warranty on refurbished items."
+
+    async def search(
+        self,
+        page: Page,
+        query: str,
+        max_results: int = 20,
+        filters: SearchFilters | None = None,
+        category: str = "any",
+        profile: SiteProfile | None = None,
+    ) -> list[Deal]:
+        return await self._search_cards(
+            page, query, max_results, filters, category, profile,
+            blocked_suffix="session cannot be scraped",
+        )
+
+    def default_search_url(self, query: str) -> str:
+        return f"{self.base_url}/sk-sk/search?q={quote_plus(query)}"
+
+    @safe_extract
+    async def extract_deal(self, page: Page, element) -> Deal | None:
+        title_el = (
+            await element.query_selector('[data-testid="product-title"]')
+            or await element.query_selector("h2, h3")
+        )
+        price_el = (
+            await element.query_selector('[data-testid="product-price"]')
+            or await element.query_selector('[data-qa="product-price"]')
+        )
+        link_el = await element.query_selector('a[href*="/p/"]') or await element.query_selector("a")
+
+        if not title_el or not price_el or not link_el:
+            return None
+
+        title = " ".join((await title_el.inner_text()).split())
+        parsed = self.parse_price_with_currency(await price_el.inner_text())
+        if not title or parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
+
+        url = await link_el.get_attribute("href")
+        if not url:
+            return None
+        if not url.startswith("http"):
+            url = f"{self.base_url}{url}"
+
+        full_text = " ".join((await element.inner_text()).split())
+
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition="refurbished",
+            category="electronics",
+            site_name=self.name,
+            metadata={
+                "source": "backmarket",
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=self.build_price_quote_from_card(
+                price_eur,
+                original_price=original_price,
+                original_currency=original_currency,
+                card_text=full_text,
+            ),
+        )

@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for considering a contribution to auto-deal-researcher.
+Thank you for considering a contribution to Deal Hunter.
 
 ## How to Contribute
 

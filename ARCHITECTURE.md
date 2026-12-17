@@ -1,11 +1,13 @@
-# Architecture and implementation ownership
+# Architecture
 
-Deal Hunter contains two codebases. This document defines which one is
-canonical so fixes and features land in one place first.
+Deal Hunter is an integration-first project: a single Python search engine exposed to AI
+agents through a Cindy plugin, a stdio MCP server, a local HTTP + OpenAPI server and an
+agent skill. The previous standalone app (Rust CLI/desktop crates and root Windows/macOS/Linux
+launchers) has been removed; the repository ships no desktop application.
 
-## Canonical engine: Python (`src/`)
+## Canonical engine: `engine/`
 
-The Python package is the authoritative product engine for search behaviour:
+The Python package under `engine/src/` is the single source of truth for search behaviour:
 
 - prompt parsing and filter resolution (`src/searcher/filters.py`, `src/llm/`)
 - site catalogue and YAML profiles (`src/domain/site_registry.py`,
@@ -17,33 +19,49 @@ The Python package is the authoritative product engine for search behaviour:
 - storage, price history, alerts and scheduling (`src/storage/`,
   `src/intelligence/`, `src/scheduler/`)
 
-New search features, bug fixes and adapter work are implemented here first.
+New search features, bug fixes and adapter work are implemented here first. The engine can
+still be run through its Typer CLI for development and its own test suite, but that CLI is
+not a supported standalone product surface.
 
-## Rust workspace (`rust/`): delivery layer and standalone distribution
+## Agent surfaces: `plugin/` and `variants/`
 
-The Rust workspace is scoped to packaging and standalone deliverables:
+- `plugin/` — Cindy plugin: `main.js` (brain), `node/worker.cjs` (spawns Python), `ghost.json`
+  (manifest/tools), settings UI, bundled skill. The plugin carries copies of the engine and
+  bridge inside the package; `tools/sync_payload.py` keeps them in sync.
+- `variants/mcp/deal_hunter_mcp.py` — stdio MCP server for Claude, Codex, Cursor and other
+  MCP clients. Tool definitions are read from `plugin/ghost.json`.
+- `variants/http/deal_hunter_http.py` — local HTTP + OpenAPI surface for ChatGPT Actions,
+  n8n and other OpenAPI hosts. Loopback by default, always bearer-token protected.
+- `variants/claude-skill/` — the same tools as an agent skill.
 
-- `deal-hunter-cli` — standalone `deal-hunter` binary
-- `deal-hunter-mcp` — standalone MCP server binary
-- `deal-hunter-plugin` — Cindy plugin DLL (`deal_hunter_plugin.dll`)
-- `deal-hunter-desktop` — desktop automation helpers
+## The bridge seam: `bridge/`
 
-The Cindy plugin's runtime path is the Rust host/DLL plus the Python bridge
-(`deal_hunter_bridge.py`), which executes the canonical Python engine. The
-Rust core search implementation remains for the standalone binaries and is a
-secondary implementation: parity with Python is best-effort and only required
-for commands the standalone binaries expose. It is not the target for new
-feature development unless a standalone-only capability needs it.
+`bridge/deal_hunter_bridge.py` is the only interface between the engine and the agent
+surfaces. It:
 
-## Parity and retirement path
+- resolves the engine directory, loads `engine/config.yaml` and applies plugin overrides in
+  memory;
+- exposes 12 tools, each returning one JSON object on stdout;
+- runs searches in deterministic no-model mode: `runtime_patches.py` intercepts
+  `LLMClient._chat`, keeps keyword filters and price order, and returns every listing the
+  run saw in `candidates` with links;
+- backs up the database before a search and records price sightings so alerts have history.
 
-1. Python is the single source of truth for search quality and adapter fixes.
-2. Any Rust behaviour that diverges is fixed by porting the Python change or by
-   routing the Rust binary through the shared contract; discrepancies are
-   tracked as bugs rather than feature forks.
-3. New marketplace support lands in Python first; Rust support is added only
-   when the standalone CLI/MCP must work without Python installed.
-4. Long-term direction: keep one search implementation (Python) and shrink the
-   duplicated Rust search/AI code to a thin protocol/transport layer. No
-   scheduled removal date is set; until then the scope above is the declared
-   ownership boundary.
+`runtime_patches.py` owns every in-memory engine patch in one auditable table
+(`PATCHED_SYMBOLS`), installs idempotently and restores originals after each call.
+
+## Data and state
+
+Live state lives under `state/` beside `engine/` (git-ignored): `state/deals.db`,
+`state/reports/`, `state/backup/`, `state/watchlist.json`, `state/sessions/`. The packaged
+plugin rewrites engine paths so its writable state lands in the plugin install root, outside
+the package, and survives updates.
+
+## Ownership boundary
+
+1. Python is the single search implementation; the bridge and surfaces do not fork it.
+2. Agent-facing shape and overrides belong in `bridge/`; engine changes belong in `engine/`.
+3. Adding a tool is a manifest/brain/bridge change validated by `plugin/tests/check_manifest.py`,
+   not a second implementation.
+4. All useful engine and connector changes are merged into this repository; there is one
+   engine and one codebase.

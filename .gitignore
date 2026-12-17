@@ -1,109 +1,43 @@
-# Byte-compiled / optimized / DLL files
+# live user data - never committed
+state/
+engine/data/
+engine/browser_profile/
+engine/flows/
+engine/deals.db
+*.db
+scheduled.log
+
+# secrets / local
+.env
+*.env
+*.cindy
+
+# python / node
 __pycache__/
-*.py[cod]
-*$py.class
-
-# C extensions
-*.so
-
-# Distribution / packaging
-.Python
-env/
-*.egg-info/
-build/
-dist/
-eggs
-.eggs/
-lib/python*/site-packages/
-lib64/python*/site-packages/
-parts/
-sdists/
-bdist-
-var/lib/*
-var/tmp/*
-
-# PyInstaller
-*.manifest
-*.spec
-
-# Installer logs
-install.log
-
-# Unit test / coverage reports
-htmlcov/
-.tox
-.coverage
-.cache
-nosetests.xml
-coverage.xml
-
-# Virtual environment
+*.pyc
+node_modules/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.mypytest_cache/
 .venv/
-env-
-ENV/
+venv/
+*.egg-info/
+.coverage
+htmlcov/
+test-results/
+playwright-report/
 
-# Jupyter Notebook checkpoints
-.ipynb_checkpoints
+# tools
+.desloppify/
+scorecard.png
+query.json
+artifacts/
 
-# OS files
+# OS / editor
 .DS_Store
 Thumbs.db
-
-# Python 3.x pycache folders
-*/__pycache__
-
-# Project specific
-*.db
-*.sqlite
-*.sqlite3
+.vscode/
+.idea/
+.claude/
 *.log
-results/
-reports/
-data/
-config.yaml
-config.local.yaml
-config.*.local.yaml
-
-# Secrets / credentials — never commit real values
-.env
-.env.*
-*.env
-!.env.example
-*.key
-*.pem
-*.p12
-*.pfx
-*.secret
-secrets*.json
-credentials*.json
-service-account*.json
-token*.json
-cookies*.json
-storage_state*.json
-auth*.json
-.netrc
-.pypirc
-.npmrc
-.git-credentials
-id_rsa
-id_ed25519
-*.ppk
-*.har
-.streamlit/secrets.toml
-playwright/.auth/
-
-# Ad-hoc root-level test/check scripts (real tests belong in tests/)
-/test_*.py
-/check_*.py
-
-.selector_health.log
-browser_profile/
-# Recorded site flows (contain selectors, review before committing)
-flows/
-
-# Desloppify local state
-.desloppify/
-
-# Desloppify scorecard export
-/scorecard.png
-artifacts/

@@ -1,229 +1,147 @@
 # Security Audit Report
 
-Workspace: `D:/AI/Projekty/DealHunter` (Python app in `src/`, Rust workspace in `rust/`)
-Branch/HEAD at start: `desloppify/code-health` @ `9b7fe31`, clean working tree.
-Audit date: 2026-12-17
+Workspace: `D:/AI/Projekty/DealHunter`
+Branch: `desloppify/code-health`
+Audit date: 2026-12-18 (updated after connector-only consolidation)
 
 ## A. Executive Summary
 
-DealHunter is a local-first deal search app: a Python CLI/browser automation app
-(`src/`) and a Rust workspace (`rust/`: CLI, MCP server, Cindy plugin, desktop
-helpers). There is no hosted server deployment, container or IaC in the
-repository. The attack surface is local: scraped marketplace content, local
-config files, browser automation, the local HTTP/MCP transports, the plugin FFI
-boundary and LLM provider integrations.
+Deal Hunter is now a connector-only project: one Python search engine (`engine/`) exposed
+through a Cindy plugin (`plugin/`), a stdio MCP server (`variants/mcp/`), a local HTTP +
+OpenAPI server (`variants/http/`) and an agent skill (`variants/claude-skill/`). The legacy
+standalone Rust workspace (CLI, desktop helpers, plugin DLL and Rust MCP server) and the root
+Windows/Linux/macOS launchers were removed; there is no standalone desktop app to distribute.
 
-This audit found and fixed 7 issues (1 High, 5 Medium, 1 Low):
-- the Rust MCP `sse`/`http` transports bound to `0.0.0.0` with permissive CORS
-  and no authentication;
-- Unix cron command/config injection in the Rust scheduler, and cron time
-  injection in the Python scheduler;
-- an SSRF guard bypass in the Rust HTTP fetcher (IPv6 special ranges, IPv4-mapped
-  IPv6, redirects, DNS resolution and single-label hostnames);
-- a regression in cloud LLM error logging where a `requests.RequestException`
-  could write a URL containing `?key=` to logs;
-- unescaped dashboard fields (`condition`, `verdict`) from results JSON;
-- outdated GitHub Dependabot configuration (no cooldown, missing cargo/actions
-  ecosystems).
+The attack surface is local: scraped marketplace content, local config files, browser
+automation, the local HTTP server, the stdio MCP transport and LLM provider integrations used
+only by the engine's development CLI. There is no hosted server, container or IaC.
 
-No known vulnerable dependency versions were found by OSV-Scanner or Trivy.
-No complete secret values are printed in this report.
+Earlier in this audit cycle 7 findings were identified and fixed (1 High, 5 Medium, 1 Low).
+The High and two Medium findings were specific to the now-removed Rust crates; the Python
+fixes were retained and carried into the consolidated tree. One additional hardening change
+was made to the HTTP variant during consolidation (removed wildcard CORS). No known
+vulnerable dependency versions were found by OSV-Scanner or Trivy.
 
-## B. Scan Coverage
+## B. Scan Coverage (final tree)
 
 | Tool | Version | Mode / Scope | Result |
 |---|---|---|---|
-| gitleaks | 8.30.1 | git history (432 commits) and `src/` worktree, redacted | history: 0 leaks; `src/`: 0 leaks |
-| gitleaks | 8.30.1 | full working tree (3.04 GB incl. ignored artifacts) | 47 hits, all in ignored/local artifacts (`.env`, browser profile, `flows/*.html`, `.venv`, `rust/target`) |
-| semgrep | 1.189.0 | `p/python`, `p/rust`, `p/secrets`; 199-375 rules / 343 files | baseline 23 findings → after fixes 10 findings (triaged) |
-| trivy | 0.77.0 | filesystem: vuln + secret + misconfig, skipping `rust/target`, `.venv`, local data | 0 vulnerabilities / 0 secrets / 0 misconfigs; scanned `rust/Cargo.lock`, `uv.lock` |
-| osv-scanner | 2.7.1 | source scan (`requirements.txt`, `uv.lock`) | 0 known vulnerabilities |
+| gitleaks | 8.30.1 | `--no-git` on `engine/src`, `bridge/`, `variants/` | 0 leaks |
+| semgrep | 1.189.0 | `p/python`, `p/secrets` on `engine/src`, `bridge`, `variants`, `tools` | 1 finding, triaged false positive (redacted log call) |
+| trivy | 0.77.0 | filesystem vuln/secret/misconfig (skipping state, `.venv`, `.git`, browser profile, flows, data) | 0 vulnerabilities, 0 secrets, 0 misconfigs |
+| osv-scanner | 2.7.1 | `engine/requirements.txt` (16 packages; transitive lock scanned by trivy) | 0 known vulnerabilities |
 | nuclei | not installed | dynamic scan | NOT run — no running local web target designated and no active-testing approval |
 | shannon / strix | not installed | AI pentest | NOT run — requires explicit approval and isolated deployment |
 
-Excluded from static scans: `rust/target/` (build artifacts), `.venv/`,
-`data/`, `browser_profile/`, `flows/`, `results/`, `reports/` (local state and
-generated artifacts), and `*.db`. `.env` is git-ignored and was inspected only
-by scanner metadata; no secret values were printed.
+Excluded from scans: `state/` (live database/reports), `.venv/`, `engine/browser_profile/`,
+`engine/flows/`, `engine/data/`, `.git`, and `*.db`. `.env` is git-ignored and was not
+inspected or printed.
 
 ## C. Findings Summary
 
-| Severity | Initial | Fixed | Remaining |
+| Severity | Initial | Fixed / retained | Remaining (applicable) |
 |---|---|---|---|
 | Critical | 0 | 0 | 0 |
-| High | 1 | 1 | 0 |
+| High | 1 | 1 (Rust crate removed) | 0 |
 | Medium | 5 | 5 | 0 |
 | Low | 1 | 1 | 0 |
-| Informational | 5 | 0 | 5 |
+| Informational | 5 | 0 | 5 (residual risks below) |
 
 ## D. Detailed Findings
 
-### SEC-2026-01 — MCP HTTP/SSE transports exposed on all interfaces without auth (HIGH, fixed)
-- Files: `rust/deal-hunter-mcp/src/main.rs`
-- Root cause: `run_sse_server`/`run_http_server` bound `TcpListener` to
-  `0.0.0.0:<port>` and added `tower_http::cors::CorsLayer::permissive()`. The
-  endpoints (`/sse`, `/mcp`) accept MCP `tools/call` with no authentication, so
-  anyone able to reach the port could invoke search/history/report tools.
-- Evidence: `TcpListener::bind(format!("0.0.0.0:{}", port))` and
-  `.layer(CorsLayer::permissive())` in `rust/deal-hunter-mcp/src/main.rs`
-  (pre-fix lines ~213–216).
-- Remediation: added `--host` argument defaulting to `127.0.0.1`; both transports
-  bind to that host; removed permissive CORS layer; logging now includes host.
-  Remote binding requires an explicit operator option.
-- Verification: `cargo check -p deal-hunter-mcp` passes; `cargo test --workspace`
-  passes (11 core tests + workspace crates).
+### SEC-2026-01 — Legacy Rust MCP HTTP/SSE exposure (HIGH, removed with crate)
+- Was in `rust/deal-hunter-mcp/src/main.rs`; default bind was `0.0.0.0` with permissive CORS.
+- Resolution in the connector-only tree: the Rust MCP server was removed. The supported MCP
+  surface is stdio only (`variants/mcp/deal_hunter_mcp.py`), which opens no listening socket.
+  The HTTP surface is the Python variant, which binds `127.0.0.1` by default, always requires a
+  bearer token (auto-generated when missing on loopback), and refuses a non-loopback bind
+  without an explicit token.
 
-### SEC-2026-02 — Unix cron injection from scheduler config (MEDIUM, fixed)
-- File: `rust/deal-hunter-core/src/scheduler.rs` (`ScheduleInstaller::install_unix_cron`)
-- Root cause: `task.name`, `trigger_value` hour/minute, executable path and repo
-  path were interpolated verbatim into crontab lines. A crafted `config.yaml`
-  could inject additional cron entries/newlines or shell metacharacters.
-- Remediation: validate `HH:MM` (`00–23`/`00–59`), allowlist task-name
-  characters, reject CR/LF in paths, and POSIX single-quote (`sh_quote`) the
-  repository path, executable and job name.
-- Verification: new Rust unit test `cron_validation_rejects_injection_and_quotes_values`
-  passes; `cargo test -p deal-hunter-core` passes.
+### SEC-2026-02 — Unix cron injection (MEDIUM, fixed in Python; Rust removed)
+- Python scheduler: `engine/src/scheduler/tasks.py` validates `HH:MM` ranges before inserting
+  crontab values (`_validated_cron_time`). Regression tests cover injection/out-of-range values
+  (`tests/test_scheduler_tasks.py`).
+- The legacy Rust scheduler crate was removed.
 
-### SEC-2026-03 — SSRF guard bypass in Rust HTTP fetcher (MEDIUM, fixed)
-- File: `rust/deal-hunter-core/src/browser.rs` (`is_public_http_url`, `HttpSession`)
-- Root cause: the previous guard only blocked IPv6 loopback/unspecified; it
-  allowed IPv6 link-local/unique-local and IPv4-mapped private addresses,
-  single-label hostnames, DNS names resolving to private IPs, and did not
-  re-validate HTTP redirects (reqwest default follows redirects).
-- Remediation:
-  - `is_public_ip()` rejects private/loopback/link-local/broadcast/multicast/
-    documentation IPv4, IPv6 loopback/unspecified/multicast/ULA/link-local and
-    unwraps IPv4-mapped IPv6 before checking;
-  - hostnames require a dot and `.localhost` is blocked;
-  - `host_resolves_publicly()` resolves DNS and requires every resolved address
-    to be public before the request;
-  - reqwest client uses a custom redirect policy that rejects redirects to
-    non-public or non-resolving-public hosts (max 10 redirects).
-- Verification: expanded `browser::security_tests` (IPv6 ULA/link-local,
-  IPv4-mapped IPv6, single-label host) pass; workspace tests pass.
-- Residual: DNS rebinding TOCTOU between preflight resolution and connect is
-  still possible without pinning the resolved address in a custom connector;
-  see F.
+### SEC-2026-03 — SSRF guard in legacy Rust HTTP fetcher (MEDIUM, crate removed)
+- The Rust HTTP fetcher crate was removed. The supported engine scraping runs local Playwright
+  in the user's browser context; it does not expose an unauthenticated remote fetch service.
 
 ### SEC-2026-04 — Cloud LLM exception logging could leak API key in URL (MEDIUM, fixed)
-- File: `src/llm/client.py`
-- Root cause: `except (requests.RequestException, ...) as e: logger.warning(... {e})`
-  logged raw exception text; `requests` connection errors include request URLs,
-  and Gemini carries `?key=<api-key>`. The HTTPError branches were already
-  redacted, but this branch was not.
-- Remediation: log `redact_url(str(e))` for the broad exception branch as well.
-- Verification: new test `test_cloud_request_exception_log_is_redacted` asserts
-  the fake key does not appear in logs and `key=<redacted>` does; semgrep rule
-  on this line is now a static false positive because the value is wrapped in
-  `redact_url()`.
+- File: `engine/src/llm/client.py`
+- Root cause: a broad `requests.RequestException` log branch printed raw exception text, which
+  can include request URLs (Gemini carries `?key=<api-key>`).
+- Remediation: log `redact_url(str(e))`.
+- Verification: `tests/test_log_redaction.py` asserts the fake key is absent and
+  `key=<redacted>` is present. Semgrep still flags the wrapped call statically; triaged false
+  positive.
 
-### SEC-2026-05 — Python Unix cron time injection from config (MEDIUM, fixed)
-- File: `src/scheduler/tasks.py` (`_install_unix_cron`)
-- Root cause: `hour, minute = time_str.split(":")` inserted config values into a
-  crontab line without digit/range validation; a crafted `schedule.tasks[].times`
-  entry could inject cron syntax.
-- Remediation: `_validated_cron_time()` requires two numeric fields, ranges
-  `00–23`/`00–59`, and zero-pads values before formatting.
-- Verification: new tests `test_validated_cron_time_rejects_injection_and_out_of_range`
-  and `test_install_unix_cron_refuses_injected_time` pass.
+### SEC-2026-05 — Python Unix cron time injection (MEDIUM, fixed)
+- File: `engine/src/scheduler/tasks.py` (`_install_unix_cron`)
+- Root cause: config time strings were split and interpolated into crontab without validation.
+- Remediation: `_validated_cron_time()` requires two numeric ranges `00–23` / `00–59` and
+  zero-pads before formatting.
+- Verification: `tests/test_scheduler_tasks.py` covers rejection of injected/out-of-range times.
 
 ### SEC-2026-06 — Dashboard unescaped condition/verdict fields (LOW, fixed)
-- File: `src/dashboard/app.py` (`_detail_page`)
-- Root cause: `d.condition` and `d.verdict.title()` were interpolated into HTML
-  without `html.escape`, unlike `title`/`prompt`/`site_name`. Results JSON is
-  local, but a tampered/corrupted report could inject markup into the loopback
-  dashboard.
-- Remediation: `html.escape(str(...))` for condition text and verdict label in
-  all rendered occurrences; `verdict_class` remains whitelisted to
-  `buy/watch/skip`.
-- Verification: new `test_detail_page_escapes_condition_and_verdict` passes
-  (927 Python tests total).
+- File: `engine/src/dashboard/app.py` (`_detail_page`)
+- Root cause: `condition` and `verdict` were interpolated into HTML without `html.escape`.
+- Remediation: `html.escape(str(...))` for both fields; `verdict_class` stays whitelisted.
+- Verification: `tests/test_dashboard.py::test_detail_page_escapes_condition_and_verdict` and
+  browser-level escaping tests in `tests/test_dashboard_ui.py`.
 
-### SEC-2026-07 — CI dependency update hardening (MEDIUM, fixed)
+### SEC-2026-07 — Dependency update hardening (MEDIUM, updated)
 - File: `.github/dependabot.yml`
-- Root cause: only pip ecosystem was configured with weekly updates and no
-  cooldown; semgrep flagged missing cooldown and cargo/github-actions were not
-  covered while workflows pin GitHub Actions by SHA.
-- Remediation: added `cooldown: default-days: 7` for pip, plus `cargo`
-  (`/rust`) and `github-actions` (`/`) weekly update entries with cooldown.
-- Verification: YAML parsed successfully; workflow files remain SHA-pinned with
-  `permissions: contents: read`.
+- Remediation: weekly pip updates for `/engine` and `github-actions` updates with
+  `cooldown: default-days: 7`; stale `cargo` entry removed with the Rust workspace.
+- Verification: YAML parsed; CI pins GitHub Actions by SHA and uses `permissions: contents: read`.
 
-## E. Changes Implemented
+### Additional hardening during consolidation
+- `variants/http/deal_hunter_http.py`: removed `Access-Control-Allow-Origin: *` from responses.
+  Loopback default and mandatory bearer token remain; non-loopback binding requires an explicit
+  token. The server runs native code and must not be exposed directly to the internet; use an
+  authenticated tunnel if remote access is required.
+- `engine/src/llm/local_coordinator.py`: local backend requests are restricted to `http`/`https`
+  (`_is_http_url`), blocking `file://` and other urllib schemes.
 
-| File | Security improvement |
-|---|---|
-| `src/llm/client.py` | redact `RequestException` messages before logging |
-| `src/llm/local_coordinator.py` | restrict local backend requests to `http`/`https` (block `file://` and other urllib schemes) |
-| `src/dashboard/app.py` | HTML-escape `condition` and `verdict` fields |
-| `src/scheduler/tasks.py` | validate `HH:MM` before inserting into crontab |
-| `rust/deal-hunter-mcp/src/main.rs` | default bind `127.0.0.1`, `--host` option, remove permissive CORS |
-| `rust/deal-hunter-core/src/scheduler.rs` | validate/quote Unix cron values and job names + tests |
-| `rust/deal-hunter-core/src/browser.rs` | block IPv6/mapped/single-label/private-DNS and unsafe redirects + tests |
-| `.github/dependabot.yml` | cooldown + cargo/github-actions ecosystems |
-| `tests/test_log_redaction.py` | regression test for cloud exception log redaction |
-| `tests/test_dashboard.py` | regression test for escaped condition/verdict |
-| `tests/test_scheduler_tasks.py` | regression tests for cron time validation/injection |
-| `tests/test_local_coordination.py` | regression test refusing non-http local backend endpoint |
-| `SECURITY_AUDIT_REPORT.md` | this report |
+## E. Residual Risks
 
-No dependencies were upgraded or added. No credentials were printed, modified
-or rotated. No commit or push was performed; all changes remain in the working
-tree for authorization.
+- **Informational — local `.env` secrets:** `engine/.env` is git-ignored and not committed, but
+  contains live provider keys in plaintext on disk. Keep ignored; consider OS keychain storage
+  and rotation if ever exposed.
+- **Informational — ignored artifacts:** local browser profiles, flows recordings and saved
+  state can contain session cookies or third-party tokens. They are ignored and must never be
+  committed or bundled; `tools/sync_payload.py` copies only git-tracked files.
+- **Informational — HTTP tunnel exposure:** if the HTTP variant is exposed via a tunnel for
+  ChatGPT Actions/n8n, the bearer token is the access control boundary. Use TLS, a strong token
+  and restrict network reachability.
+- **Informational — development LLM path:** the engine's development CLI can still contact
+  configured model providers; the plugin/MCP/HTTP/skill bridge blocks `_chat` and calls no
+  model. Keep the bridge's deterministic interception intact.
+- **Not tested dynamically:** no local HTTP target was started for Nuclei; Shannon/Strix were
+  not authorized. HTTP/MCP/UI behaviour is covered by unit/behavioural tests rather than active
+  exploitation.
 
-## F. Remaining Risks
+## F. Verification
 
-- **Informational — local `.env` secrets:** `.env` is git-ignored and not
-  committed, but contains live provider API keys in plaintext on disk (Gemini,
-  Mistral, and referenced OpenRouter env names). Keep it ignored and consider
-  an OS keychain/secret manager; rotate keys if any were ever exposed.
-- **Informational — gitleaks ignored artifacts:** full worktree scan hits 47
-  entries in ignored local artifacts: `.env` (2), browser profile caches/prefs,
-  `flows/alza_*.html` (third-party page key), `.venv`, and `rust/target`
-  incremental objects. None are tracked and git history has 0 leaks; do not
-  commit these directories.
-- **Informational — residual SSRF DNS-rebinding window:** preflight DNS and
-  connect-time resolution are separate; a hostile DNS name could rebind between
-  them. A custom reqwest resolver pinned to validated public addresses would
-  close this fully.
-- **Informational — FFI boundary:** `rust/deal-hunter-plugin` exposes `unsafe
-  extern "C"` functions with documented pointer/length contracts; a misbehaving
-  host can still pass invalid pointers. This is an accepted ABI contract risk.
-- **Informational — Semgrep FFI/SQL/log false positives:** remaining 10 semgrep
-  findings are `unsafe` FFI/example code, `current_exe()` for scheduled task
-  creation, and the now-redacted logger call. Storage `Table` SQL uses internal
-  constant identifiers with bound values; no untrusted identifiers reach these
-  f-strings. Dynamic urllib findings in `local_coordinator.py` were removed by
-  restricting requests to `http`/`https` endpoints.
-- **Not tested dynamically:** no local HTTP target was started for Nuclei and
-  Shannon/Strix were not authorized; web dashboard/UI behavior is covered by
-  existing unit/Playwright tests rather than active exploitation.
+- `engine` test suite (excluding slow multi-browser `tests/test_dashboard_ui.py`):
+  **900 passed, 11 skipped** in 2m10s.
+- `tests/test_dashboard_ui.py` (27 Chromium/Firefox/WebKit tests) is run separately because
+  each browser launch takes ~20s on this host.
+- Connector checks: `node plugin/tests/smoke.mjs` 55 checks OK;
+  `python plugin/tests/check_manifest.py` 190 checks OK; `python tools/check_bridge.py`
+  134 checks OK; `python tools/sync_payload.py --check` up to date.
+- `python tools/check_types.py`: both connector and engine pools clean.
+- `gitleaks`, `semgrep`, `trivy`, `osv-scanner` results as in section B.
 
-## G. Verification
+## G. Recommendations
 
-Executed after fixes:
-- `python -m pytest -q -p no:cacheprovider`: **927 passed, 11 skipped** (2m35s)
-- `cargo test --workspace --manifest-path rust/Cargo.toml`: **passed** (core
-  11 tests incl. new cron/SSRF tests; all workspace unit/doc tests 0 failures)
-- `cargo check -p deal-hunter-mcp`: **passed**
-- `gitleaks detect --source .` (history, redacted): **0 leaks** (432 commits)
-- `gitleaks detect --no-git --source src`: **0 leaks**
-- `semgrep` after fixes: **10 findings**, triaged as FFI unsafe/example,
-  `current_exe` task install, and redacted logger false positive
-- `trivy fs` and `osv-scanner scan source`: **0 known vulnerabilities** in
-  `requirements.txt`, `uv.lock`, `rust/Cargo.lock`
-- Python cron/dashboard/log-redaction focused tests: 21 passed; local-coordination hardening test passes
-
-## H. Recommendations
-
-1. Rotate any provider API keys that were ever written to logs or shared; verify
-   `.env` remains untracked (`.gitignore` already covers it).
-2. Continue binding MCP HTTP/SSE to `127.0.0.1`; if remote access is ever
-   required, place it behind an authenticated tunnel/proxy rather than
-   restoring `0.0.0.0` + permissive CORS.
-3. Pin validated DNS results in a custom reqwest resolver if the HTTP backend
-   is used against untrusted links at scale.
-4. Keep Dependabot cooldowns and SHA-pinned GitHub Actions in place; run
-   `gitleaks`, Semgrep, Trivy and OSV-Scanner in CI when practical.
-5. Review whether `local_coordinator.py` endpoints should be restricted to
-   loopback explicitly; current code accepts operator-configured HTTP(S) endpoints.
+1. Keep model provider keys out of commits and rotate any key that was ever written to logs or
+   shared; verify `.env` stays untracked.
+2. Keep MCP stdio-only; if remote MCP is ever needed, run it behind an authenticated tunnel.
+3. Keep the HTTP variant on `127.0.0.1` or behind TLS + a strong bearer token; never restore
+   wildcard CORS.
+4. Keep Dependabot cooldowns and SHA-pinned GitHub Actions; run gitleaks/Semgrep/Trivy/OSV in
+   CI when practical.
+5. Do not add a model provider back into the plugin, MCP, HTTP or skill surfaces; the calling
+   agent judges the listings and the bridge remains deterministic.

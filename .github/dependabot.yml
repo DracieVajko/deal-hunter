@@ -1,14 +1,7 @@
 version: 2
 updates:
   - package-ecosystem: "pip"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-  - package-ecosystem: "cargo"
-    directory: "/rust"
+    directory: "/engine"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5

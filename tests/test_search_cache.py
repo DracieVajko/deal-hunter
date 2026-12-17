@@ -92,3 +92,44 @@ def test_cache_key_includes_site_and_query(tmp_path):
     key3 = cache._cache_key("bazos", "Tesla Model 3", {})
     assert key1 != key2
     assert key1 != key3
+
+
+def test_deal_cache_codec_round_trips_full_shape():
+    from src.searcher.adapters.base import Deal
+    from src.searcher.cache_codec import decode_deal, encode_deal
+    from src.searcher.pricing import PriceKind, ShippingQuote, build_price_quote
+
+    deal = Deal(
+        url="https://a/1",
+        title="Mini PC",
+        price_eur=120.0,
+        condition="new",
+        category="electronics",
+        site_name="alza",
+        metadata={"brand": "Lenovo"},
+        original_price=120.0,
+        original_currency="EUR",
+    )
+    deal.price_quote = build_price_quote(
+        120.0,
+        kind=PriceKind.PROMO,
+        shipping=ShippingQuote(cost_eur=5.0),
+        regular_price_eur=150.0,
+    )
+    encoded = encode_deal(deal)
+    restored = decode_deal(encoded, site_name="alza")
+    assert restored.title == deal.title
+    assert restored.metadata == {"brand": "Lenovo"}
+    assert restored.price_quote is not None
+    assert restored.price_quote.kind == PriceKind.PROMO
+    assert restored.price_quote.shipping.cost_eur == 5.0
+    assert restored.price_quote.effective_price_eur == deal.price_quote.effective_price_eur
+    assert restored.price_quote.regular_price_eur == 150.0
+
+
+def test_deal_cache_codec_accepts_legacy_minimal_dict():
+    from src.searcher.cache_codec import decode_deal
+
+    restored = decode_deal({"url": "https://old/1", "title": "Old", "price_eur": 10.0})
+    assert restored.url == "https://old/1"
+    assert restored.price_quote is None

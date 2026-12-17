@@ -820,10 +820,13 @@ class PlaywrightSearcher:
             deals: list[Deal] = []
             if cached is not None:
                 logger.info(f"[{site.name}] Cache hit for {site_query!r}")
+                from src.searcher.cache_codec import decode_deal
+
                 for deal_dict in cached:
-                    deal = Deal(**deal_dict) if isinstance(deal_dict, dict) else deal_dict
-                    deal.site_name = site.name
-                    deals.append(deal)
+                    if isinstance(deal_dict, dict):
+                        deals.append(decode_deal(deal_dict, site_name=site.name))
+                    else:
+                        deals.append(deal_dict)
                 latency = (time.perf_counter() - started) * 1000
                 self.health.record_search_result(
                     site.name, bool(deals), len(deals), latency
@@ -880,19 +883,10 @@ class PlaywrightSearcher:
                         deals.append(d)
                         seen_urls.add(d.url)
 
-            # Store results in cache
-            cache_deals = [
-                {
-                    "url": d.url,
-                    "title": d.title,
-                    "price_eur": d.price_eur,
-                    "currency": d.currency,
-                    "condition": d.condition,
-                    "category": d.category,
-                    "site_name": d.site_name,
-                }
-                for d in deals
-            ]
+            # Store full deals in cache so a hit returns the same shape.
+            from src.searcher.cache_codec import encode_deal
+
+            cache_deals = [encode_deal(d) for d in deals]
             self._search_cache.set(site.name, site_query, cache_deals, filters_dict)
 
             latency = (time.perf_counter() - started) * 1000

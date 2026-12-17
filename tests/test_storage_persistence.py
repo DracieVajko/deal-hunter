@@ -2,7 +2,7 @@
 
 These cover the failures found during the audit where the ``deals`` table has
 an autoincrement ``id`` primary key while ``url`` is only UNIQUE, and where
-sqlite-utils' ``execute()`` returns plain tuples instead of ``sqlite3.Row``.
+the storage ``execute()`` returns ``sqlite3.Row`` mappings.
 """
 
 import sqlite3

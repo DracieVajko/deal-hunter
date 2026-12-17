@@ -1,10 +1,13 @@
 # ruff: noqa: S608
-"""Database schema and migrations using stdlib sqlite3.
+"""SQLite storage layer: schema, migrations and the Database/Table API.
 
-A thin ``Database``/``Table`` shim preserves the sqlite-utils-shaped access
-(``db.table(name)``, ``db[name]``, ``db.execute()``, ``db.table_names()``)
-that ``manager.py`` relies on, while the underlying connection is a plain
-``sqlite3.Connection`` with ``row_factory = sqlite3.Row``.
+This module is the storage API for Deal Hunter. It wraps a plain
+``sqlite3.Connection`` (with ``row_factory = sqlite3.Row``) behind:
+
+* :class:`Database` — ``execute()``, ``table()``/``db[name]`` and
+  ``table_names()``
+* :class:`Table` — row insert/update/upsert/query helpers used by
+  ``StorageManager`` and the repositories.
 """
 
 import sqlite3
@@ -55,14 +58,14 @@ ALERT_RULES_COLUMNS: dict[str, str] = {
 
 
 class _InsertResult:
-    """Mimics sqlite-utils' insert result (only ``last_pk`` is used)."""
+    """Returned by :meth:`Table.insert`; ``last_pk`` is the new rowid."""
 
     def __init__(self, last_pk: int | None) -> None:
         self.last_pk = last_pk
 
 
 class Table:
-    """Thin Table-like wrapper over a sqlite3 table."""
+    """Row-level access wrapper for one sqlite table."""
 
     def __init__(self, conn: sqlite3.Connection, name: str) -> None:
         self.conn = conn
@@ -188,7 +191,7 @@ class Table:
 
 
 class Database:
-    """Stdlib-backed shim with sqlite-utils-shaped access."""
+    """SQLite connection wrapper with SQL execute and table helpers."""
 
     def __init__(self, db_path: str | Path) -> None:
         self.conn = sqlite3.connect(str(db_path))

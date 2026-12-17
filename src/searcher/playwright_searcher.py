@@ -45,6 +45,14 @@ class BrowserCrashError(Exception):
 
 
 @dataclass
+class SiteSearchResult:
+    """Outcome of one site search: deals plus an optional failure reason."""
+
+    deals: list[Deal]
+    reason: str | None = None
+
+
+@dataclass
 class SearchRound:
     round_num: int
     query: str
@@ -624,16 +632,24 @@ class PlaywrightSearcher:
         # only half as many at a time as healthy ones.
         degraded_semaphore = asyncio.Semaphore(max(1, base // 2))
 
+        def _deals_of(result: SiteSearchResult | list[Deal], site_name: str) -> list[Deal]:
+            if isinstance(result, SiteSearchResult):
+                if result.reason:
+                    self._skipped_sites.append({"name": site_name, "reason": result.reason})
+                return result.deals
+            return result
+
         async def run_site(site: WebsiteConfig, semaphore: asyncio.Semaphore) -> list[Deal]:
             async with semaphore:
                 try:
-                    return await self._search_one_site(site, query, category, filters)
+                    result = await self._search_one_site(site, query, category, filters)
                 except Exception as exc:
                     logger.exception(f"[{site.name}] Search error")
                     self._skipped_sites.append(
                         {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
                     )
                     return []
+                return _deals_of(result, site.name)
 
         # Adaptive concurrency: unhealthy sites run serially outside the pool so
         # a flaky site cannot starve healthy ones. Degraded sites share a
@@ -659,7 +675,8 @@ class PlaywrightSearcher:
             # Unhealthy sites run outside the shared pool so they cannot starve
             # healthy ones; they are already serialized by the loop above.
             try:
-                result_by_site[site.name] = await self._search_one_site(site, query, category, filters)
+                result = await self._search_one_site(site, query, category, filters)
+                result_by_site[site.name] = _deals_of(result, site.name)
             except Exception as exc:
                 logger.exception(f"[{site.name}] Search error")
                 self._skipped_sites.append(
@@ -686,7 +703,7 @@ class PlaywrightSearcher:
         query: str,
         category: str,
         filters: SearchFilters | None,
-    ) -> list[Deal]:
+    ) -> SiteSearchResult:
         """Search one site, retrying transient browser crashes with backoff.
 
         A crashed page/context (TargetClosedError) is retried a couple of times
@@ -720,11 +737,8 @@ class PlaywrightSearcher:
                         logger.error(
                             "[%s] Search failed on fresh browser: %s", site.name, exc2,
                         )
-                self._skipped_sites.append(
-                    {"name": site.name, "reason": f"browser crashed: {exc}"}
-                )
-                return []
-        return []
+                return SiteSearchResult([], reason=f"browser crashed: {exc}")
+        return SiteSearchResult([], reason="unknown search failure")
 
     async def _reset_browser(self) -> bool:
         """Close and recreate the browser manager after a persistent crash."""
@@ -751,7 +765,7 @@ class PlaywrightSearcher:
         query: str,
         category: str,
         filters: SearchFilters | None,
-    ) -> list[Deal]:
+    ) -> SiteSearchResult:
         page = None
         started = time.perf_counter()
         self.health.record_search_start(site.name, site.adapter_class)
@@ -797,7 +811,7 @@ class PlaywrightSearcher:
                 )
             except ValueError:
                 if profile is None or not profile.is_runtime_ready:
-                    return []
+                    return SiteSearchResult([], reason="no adapter or validated profile")
                 from src.searcher.adapters.profile_adapter import ProfileAdapter
 
                 adapter = ProfileAdapter(
@@ -832,7 +846,7 @@ class PlaywrightSearcher:
                     site.name, bool(deals), len(deals), latency
                 )
                 await asyncio.sleep(1)
-                return deals
+                return SiteSearchResult(deals)
 
             # Search page 1
             deals = await adapter.search(
@@ -856,11 +870,10 @@ class PlaywrightSearcher:
                             " (saved session may be expired; run: "
                             f"python scripts/login.py --site {site.name})"
                         )
-                    self._skipped_sites.append({"name": site.name, "reason": reason})
                     self.health.record_search_result(
                         site.name, False, 0, (time.perf_counter() - started) * 1000, blocked=True
                     )
-                    return []
+                    return SiteSearchResult([], reason=reason)
 
             # Pagination: scrape additional pages up to the limit
             max_pages = int(self.config.search.pages_per_site)
@@ -905,31 +918,30 @@ class PlaywrightSearcher:
                     " (saved session may be expired; run: "
                     f"python scripts/login.py --site {site.name})"
                 )
-            self._skipped_sites.append({"name": site.name, "reason": reason})
             self.health.record_search_result(
                 site.name, False, 0, (time.perf_counter() - started) * 1000, blocked=True
             )
-            return []
+            return SiteSearchResult([], reason=reason)
         except PlaywrightError as e:
             # TargetClosedError means the page/context/browser died mid-run.
             # Re-raise so _search_one_site can retry on a fresh page/browser.
             if "TargetClosedError" in type(e).__name__ or "has been closed" in str(e):
                 raise BrowserCrashError(f"{site.name}: {e}") from e
             logger.exception(f"[{site.name}] Search error")
-            self._skipped_sites.append({"name": site.name, "reason": f"search failed: {type(e).__name__}: {e}"})
+            reason = f"search failed: {type(e).__name__}: {e}"
             self.health.record_search_result(
                 site.name, False, 0, (time.perf_counter() - started) * 1000
             )
-            return []
+            return SiteSearchResult([], reason=reason)
         except Exception as exc:
             logger.exception(f"[{site.name}] Search error")
-            self._skipped_sites.append({"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"})
+            reason = f"search failed: {type(exc).__name__}: {exc}"
             self.health.record_search_result(
                 site.name, False, 0, (time.perf_counter() - started) * 1000
             )
-            return []
+            return SiteSearchResult([], reason=reason)
         else:
-            return deals
+            return SiteSearchResult(deals)
         finally:
             if page:
                 try:

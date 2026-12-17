@@ -191,13 +191,9 @@ class FilterEngine:
                 )
         return applied
 
-    @staticmethod
-    def _price(deal: Any) -> float:
-        return comparable_price(deal)
-
     @classmethod
     def _matches(cls, deal: Any, filters: SearchFilters) -> bool:
-        price = cls._price(deal)
+        price = comparable_price(deal)
         if price > 0:
             if filters.min_price is not None and price < filters.min_price:
                 return False
@@ -254,8 +250,8 @@ class FilterEngine:
 
         result = [deal for deal in deals if cls._matches(deal, filters)]
         if filters.sort in ("price_asc", "price_desc"):
-            known = [deal for deal in result if cls._price(deal) > 0]
-            unknown = [deal for deal in result if cls._price(deal) <= 0]
-            known.sort(key=cls._price, reverse=filters.sort == "price_desc")
+            known = [deal for deal in result if comparable_price(deal) > 0]
+            unknown = [deal for deal in result if comparable_price(deal) <= 0]
+            known.sort(key=comparable_price, reverse=filters.sort == "price_desc")
             result = known + unknown
         return result

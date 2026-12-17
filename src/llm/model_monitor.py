@@ -27,30 +27,9 @@ import time
 from dataclasses import dataclass
 from typing import Any
 
+from src.config.models import LocalCoordinationConfig
+
 logger = logging.getLogger(__name__)
-
-# Default policy constants.
-DEFAULT_MAX_CONCURRENT = 1
-DEFAULT_WAIT_TIMEOUT = 3600  # 1 hour
-DEFAULT_POLL_INTERVAL = 120  # 2 minutes
-DEFAULT_PRELOAD = False
-DEFAULT_UNLOAD_AFTER_JOB = True
-
-
-@dataclass
-class MonitorConfig:
-    """Configuration for the local model monitor."""
-
-    enabled: bool = True
-    policy: str = "wait"  # wait | cloud | never | force
-    max_concurrent_models: int = DEFAULT_MAX_CONCURRENT
-    wait_timeout_seconds: int = DEFAULT_WAIT_TIMEOUT
-    poll_interval_seconds: int = DEFAULT_POLL_INTERVAL
-    preload: bool = DEFAULT_PRELOAD
-    unload_after_job: bool = DEFAULT_UNLOAD_AFTER_JOB
-    quiet_seconds: int = 300
-    probe_busy: bool = False
-
 
 @dataclass
 class LoadedModelInfo:
@@ -64,8 +43,12 @@ class LoadedModelInfo:
 class LocalModelMonitor:
     """High-level monitor for local LLM lifecycle management."""
 
-    def __init__(self, config: MonitorConfig | None = None):
-        self.config = config or MonitorConfig()
+    def __init__(self, config: LocalCoordinationConfig | None = None):
+        if config is None:
+            from src.config.models import LocalCoordinationConfig as _Coord
+
+            config = _Coord()
+        self.config = config
         self._loaded_ours: set[str] = set()  # model keys we loaded
         self._lock = asyncio.Lock()
 
@@ -187,7 +170,7 @@ class LocalModelMonitor:
                 )
                 return False, f"wait timeout ({self.config.wait_timeout_seconds}s) reached"
 
-            wait = min(self.config.poll_interval_seconds, remaining)
+            wait = min(self.config.wait_poll_seconds, remaining)
             logger.info(
                 "Slot full (%d/%d models loaded), waiting %.0fs for %s ...",
                 loaded, self.config.max_concurrent_models, wait, model_key,
@@ -279,7 +262,7 @@ class LocalModelMonitor:
                 "policy": self.config.policy,
                 "max_concurrent_models": self.config.max_concurrent_models,
                 "wait_timeout_seconds": self.config.wait_timeout_seconds,
-                "poll_interval_seconds": self.config.poll_interval_seconds,
+                "poll_interval_seconds": self.config.wait_poll_seconds,
                 "preload": self.config.preload,
                 "unload_after_job": self.config.unload_after_job,
             },

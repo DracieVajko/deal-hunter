@@ -247,25 +247,23 @@ class LLMClient:
     def _build_monitor(self):
         """Create a LocalModelMonitor from config (or None if disabled)."""
         coord = self.llm_config.local_coordination
-        if coord is None or not getattr(coord, "enabled", True):
+        if coord is None or not coord.enabled:
             return None
         try:
-            from src.llm.model_monitor import LocalModelMonitor, MonitorConfig
-            config = MonitorConfig(
-                enabled=True,
-                policy=getattr(coord, "policy", "wait") or "wait",
-                max_concurrent_models=getattr(coord, "max_concurrent_models", 1),
-                wait_timeout_seconds=int(os.environ.get(
-                    "ADS_LOCAL_MONITOR_WAIT",
-                    getattr(coord, "wait_timeout_seconds", 3600),
-                )),
-                poll_interval_seconds=getattr(coord, "wait_poll_seconds", 120),
-                preload=getattr(coord, "preload", False),
-                unload_after_job=getattr(coord, "unload_after_job", True),
-                quiet_seconds=getattr(coord, "quiet_seconds", 300),
-                probe_busy=getattr(coord, "probe_busy", False),
-            )
-            return LocalModelMonitor(config)
+            from src.llm.model_monitor import LocalModelMonitor
+
+            wait_override = os.environ.get("ADS_LOCAL_MONITOR_WAIT")
+            if wait_override is not None:
+                try:
+                    coord = coord.model_copy(
+                        update={"wait_timeout_seconds": int(wait_override)}
+                    )
+                except ValueError:
+                    logger.warning(
+                        "Invalid ADS_LOCAL_MONITOR_WAIT=%r; using config value",
+                        wait_override,
+                    )
+            return LocalModelMonitor(coord)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Could not build model monitor: %s", exc)
             return None

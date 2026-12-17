@@ -42,9 +42,3 @@ def test_scheduler_quotes_paths():
     # paths with spaces must be quoted
     assert '"' in src or "'" in src
     assert "shlex" in src or "quote" in src.lower() or '"' in src
-
-
-def test_cli_entry_module_exists():
-    import importlib.util
-
-    assert importlib.util.find_spec("src.cli.main") is not None

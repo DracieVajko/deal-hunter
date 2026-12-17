@@ -58,7 +58,7 @@ class QueryExpansionAgent(LLMBackedAgent):
     @staticmethod
     def _fallback(prompt: str) -> list[str]:
         """Deterministic variations, used when the LLM is unavailable."""
-        from src.searcher.query_language import detect_language
+        from src.text.language import detect_language
 
         # Search terms, not matching keys: each language keeps its real
         # spelling so the site's own search sees words its sellers use.

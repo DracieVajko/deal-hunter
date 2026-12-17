@@ -191,10 +191,13 @@ async def run_pipeline(
     ) as searcher:
         try:
             if diamond:
-                if not searcher.diamond_search_enabled:
+                from src.agents.pipeline import DiamondPipeline
+
+                pipeline = DiamondPipeline(ctx.config, ctx.llm)
+                if not pipeline.enabled:
                     raise RuntimeError("Diamond Search agents unavailable")
-                deals = await searcher.search_with_diamond(
-                    prompt, condition, category, filters
+                deals = await pipeline.run(
+                    searcher, prompt, condition, category, filters
                 )
                 site_plan = searcher.site_plan
             else:

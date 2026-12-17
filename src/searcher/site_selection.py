@@ -15,6 +15,8 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
+from src.domain.site_candidate import SiteCandidate
+
 logger = logging.getLogger(__name__)
 
 # Markets that are close enough to the user's own country to rank high.
@@ -26,28 +28,6 @@ NEIGHBOURS: dict[str, set[str]] = {
     "PL": {"CZ", "DE", "SK"},
     "HU": {"AT", "SK", "CZ"},
 }
-
-
-@dataclass(frozen=True)
-class SiteCandidate:
-    """One site the searcher may open."""
-
-    id: str
-    name: str
-    country: str
-    currency: str
-    categories: tuple[str, ...]
-    conditions: tuple[str, ...]
-    status: str = "planned"
-    adapter_class: str = ""
-    notes: str = ""
-    specialties: tuple[str, ...] = ()
-
-    def carries(self, category: str, condition: str) -> bool:
-        """True when the site can serve this category/condition."""
-        if category not in ("any",) and category not in self.categories:
-            return False
-        return not (condition not in ("any",) and condition not in self.conditions)
 
 
 @dataclass(frozen=True)

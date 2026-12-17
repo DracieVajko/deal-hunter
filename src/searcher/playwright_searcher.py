@@ -36,23 +36,6 @@ from src.searcher.site_registry import SITES, by_id
 from src.browser.manager import BrowserManager
 from src.searcher.site_selection import SiteCandidate, SitePlan, SiteSelector
 from src.storage.manager import StorageManager
-from src.utils.time import utcnow_stamp
-
-# Diamond Search agents (optional import)
-try:
-    from src.agents import (
-        CoordinatorAgent,
-        DomainExpertAgent,
-        LatestTechTrackerAgent,
-        MarketIntelAgent,
-        PriceHunterAgent,
-        QueryExpansionAgent,
-        RecommendationAgent,
-        SiteSelectionAgent,
-    )
-    DIAMOND_SEARCH_AVAILABLE = True
-except ImportError:
-    DIAMOND_SEARCH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
 
@@ -90,14 +73,7 @@ class PlaywrightSearcher:
         self.browser: Browser | BrowserContext | None = None
         self.page: Page | None = None
         self.profiles = load_profiles()
-        
-        # Diamond Search setup
-        self.diamond_search_enabled = (
-            DIAMOND_SEARCH_AVAILABLE and 
-            config.search.diamond_search.enabled
-        )
         self.health = SelectorHealthTracker()
-        self._diamond_coordinator: CoordinatorAgent | None = None
         self._site_selector = SiteSelector(llm=llm)
         self._site_selection_cache: dict[tuple, list[WebsiteConfig]] = {}
         self._site_selection_reason = ""
@@ -108,24 +84,6 @@ class PlaywrightSearcher:
         self._search_cache = SearchCache(
             ttl_seconds=config.search.cache_ttl_seconds
         )
-        if self.diamond_search_enabled:
-            self._init_diamond_agents()
-    
-    def _init_diamond_agents(self):
-        """Initialize the 7-agent Diamond Search pipeline."""
-        agents = [
-            QueryExpansionAgent(self.llm),
-            SiteSelectionAgent(),
-            MarketIntelAgent(),
-            DomainExpertAgent(),
-            LatestTechTrackerAgent(),
-            PriceHunterAgent(),
-            RecommendationAgent(),
-        ]
-        # Filter out None agents
-        agents = [a for a in agents if a is not None]
-        diamond_config = self.config.search.diamond_search.model_dump() if hasattr(self.config.search.diamond_search, 'model_dump') else {}
-        self._diamond_coordinator = CoordinatorAgent(agents, diamond_config)
 
     async def __aenter__(self):
         self.browser = await self.browser_manager.get_browser()
@@ -984,90 +942,3 @@ class PlaywrightSearcher:
                     await page.close()
                 except Exception:
                     pass
-
-    @staticmethod
-    def _diamond_research(payload: dict | None) -> dict:
-        """Read the research layer from RecommendationAgent's nested payload."""
-        if not isinstance(payload, dict):
-            return {}
-        candidates = payload.get("all_candidates")
-        if not isinstance(candidates, dict):
-            return {}
-        research = candidates.get("research")
-        return research if isinstance(research, dict) else {}
-
-    async def search_with_diamond(
-        self,
-        prompt: str,
-        condition: str = Condition.ANY,
-        category: str = Category.ANY,
-        filters: SearchFilters | None = None,
-    ) -> list[Deal]:
-        """
-        Execute search using the Diamond Search 7-agent pipeline.
-        
-        This runs the full agent pipeline:
-        1. Research Layer (parallel): Query Expansion, Site Selection, Market Intel
-        2. Expertise Layer (parallel): Domain Expert, Latest Tech Tracker
-        3. Price Layer (sequential): Price Hunter
-        4. Synthesis: Recommendation Agent
-        """
-        if not self.diamond_search_enabled or not self._diamond_coordinator:
-            logger.warning("Diamond Search not available, falling back to standard search")
-            return await self.search(prompt, condition, category, filters)
-        
-        logger.info("Starting Diamond Search pipeline...")
-        
-        # Execute the diamond search pipeline
-        input_data = {
-            "prompt": prompt,
-            "condition": condition,
-            "category": category,
-        }
-
-        result = await self._diamond_coordinator.run(input_data)
-
-        if not result.success:
-            logger.error(f"Diamond Search failed: {result.error}")
-            return await self.search(prompt, condition, category, filters)
-
-        # The coordinator returns the final recommendation
-        # We need to also run the actual searches to get real deals
-        # The agent pipeline provides intelligence, but we still need to fetch deals
-        
-        # For now, run standard search with the enhanced queries from the pipeline.
-        # The recommendation agent's output can guide which results to prioritize.
-
-        # Re-run the pipeline now that real deals exist, so the expertise,
-        # price and synthesis agents actually receive something to score.
-        run_id = f"diamond_{utcnow_stamp()}"
-        research = self._diamond_research(result.payload)
-        queries = (research.get("query_expansion") or {}).get("expanded_queries") or []
-        search_query = queries[0] if queries else prompt
-        logger.info(f"[{run_id}] research layer -> searching for {search_query!r}")
-
-        deals = await self.search(search_query, condition, category, filters)
-
-        scored, final = await self._diamond_coordinator.score_deals(
-            prompt, research, deals, run_id
-        )
-
-        evaluated_deals = scored
-        best = final.get("final_recommendation") if isinstance(final, dict) else None
-
-        if evaluated_deals:
-            # Merge expert scores with deals
-            expert_by_url = {d.get("url"): d for d in evaluated_deals if d.get("url")}
-            for deal in deals:
-                if deal.url in expert_by_url:
-                    deal.expert_score = expert_by_url[deal.url].get("expert_score", 0)
-                    deal.expert_analysis = expert_by_url[deal.url].get("expert_analysis", "")
-
-        best_title = "n/a"
-        if isinstance(best, dict):
-            best_title = (best.get("best_deal") or {}).get("title", "n/a")
-        logger.info(
-            f"Diamond Search completed [run_id={run_id}]: {len(deals)} deals, "
-            f"best={best_title}"
-        )
-        return deals

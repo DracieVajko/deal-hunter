@@ -9,8 +9,8 @@ import logging
 from typing import ClassVar
 
 from src.config.models import Category, Condition
-from src.searcher.site_registry import SITES, SiteSpec
-from src.searcher.site_selection import SiteCandidate
+from src.domain.site_candidate import SiteCandidate
+from src.domain.site_registry import SITES, SiteSpec
 
 logger = logging.getLogger(__name__)
 

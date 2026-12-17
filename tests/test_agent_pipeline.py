@@ -4,7 +4,7 @@ import pytest
 
 from src.agents.price.price_hunter import PriceHunterAgent
 from src.agents.synthesis.recommendation import RecommendationAgent
-from src.searcher.playwright_searcher import PlaywrightSearcher
+from src.agents.pipeline import diamond_research
 
 
 def _deal(url, title, price, condition="used", site="bazos", shipping=0.0, **meta):
@@ -22,7 +22,7 @@ def test_diamond_research_reads_the_recommendation_payload():
             "research": {"query_expansion": {"expanded_queries": ["dji drone"]}}
         },
     }
-    research = PlaywrightSearcher._diamond_research(payload)
+    research = diamond_research(payload)
     assert research["query_expansion"]["expanded_queries"] == ["dji drone"]
 
 

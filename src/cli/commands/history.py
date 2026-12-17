@@ -97,126 +97,121 @@ def trends(
 watchlist_app = typer.Typer(help="Manage watchlist and price alerts")
 
 
-@watchlist_app.command()
-def watchlist_cmd(
-    action: str = typer.Argument(..., help="Action: add, remove, list, check, trends"),
-    url: str | None = typer.Option(None, "--url", "-u", help="Product URL"),
-    title: str | None = typer.Option(None, "--title", "-t", help="Product title (for add)"),
-    target_price: float | None = typer.Option(None, "--target-price", "-p", help="Target price in EUR"),
+def _watchlist_manager() -> WatchlistManager:
+    from src.storage.manager import StorageManager as SM
+
+    config = load_config()
+    return WatchlistManager(SM(config.storage.db_path), NotificationManager())
+
+
+@watchlist_app.command("add")
+def watchlist_add(
+    url: str = typer.Option(..., "--url", "-u", help="Product URL"),
+    title: str = typer.Option(..., "--title", "-t", help="Product title"),
+    target_price: float = typer.Option(..., "--target-price", "-p", help="Target price in EUR"),
     condition: str = typer.Option("any", "--condition", "-c", help="Filter: new, used, refurbished, open_box, any"),
     category: str = typer.Option("any", "--category", "-cat", help="Category filter"),
     threshold: float = typer.Option(5.0, "--threshold", help="Alert threshold % for price drops"),
+):
+    """Add a product to the watchlist."""
+    wl_manager = _watchlist_manager()
+    try:
+        wl_manager.add_item(
+            url,
+            title,
+            target_price,
+            condition,
+            category,
+            alert_threshold_pct=threshold,
+        )
+    except WatchlistStorageError:
+        typer.echo("Error: could not save watchlist", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"✅ Added to watchlist: {title}")
+    typer.echo(f"  Target: {target_price}€ | Threshold: {threshold}% | Condition: {condition}")
+
+
+@watchlist_app.command("remove")
+def watchlist_remove(
+    url: str = typer.Option(..., "--url", "-u", help="Product URL"),
+):
+    """Remove a product from the watchlist."""
+    wl_manager = _watchlist_manager()
+    try:
+        removed = wl_manager.remove_item(url)
+    except WatchlistStorageError:
+        typer.echo("Error: could not save watchlist", err=True)
+        raise typer.Exit(1) from None
+    if removed:
+        typer.echo("✅ Removed from watchlist")
+    else:
+        typer.echo("Not found in watchlist")
+
+
+@watchlist_app.command("list")
+def watchlist_list():
+    """List watchlist items."""
+    items = _watchlist_manager().get_all()
+    if not items:
+        typer.echo("Watchlist is empty")
+        return
+
+    typer.echo(f"\n📋 Watchlist ({len(items)} items)")
+    typer.echo("-" * 80)
+    for item in items:
+        status = "🎯" if item.target_price_reached else ("🔔" if item.alert_enabled else "🔕")
+        typer.echo(f"{status} {item.title[:50]}")
+        typer.echo(f"  Target: {item.target_price_eur}€ | Current: {item.current_price_eur or 'N/A'}€ | Threshold: {item.alert_threshold_pct}%")
+        typer.echo(f"  URL: {item.url}")
+        typer.echo()
+
+
+@watchlist_app.command("check")
+def watchlist_check():
+    """Check current prices for every watchlist item."""
+    import asyncio
+
+    from src.browser.manager import BrowserManager
+    from src.llm.mock_client import MockLLMClient
+    from src.searcher.playwright_searcher import PlaywrightSearcher
+    from src.storage.manager import StorageManager as SM
+
+    async def run() -> None:
+        config = load_config()
+        db_storage = SM(config.storage.db_path)
+        wl_manager = WatchlistManager(db_storage, NotificationManager())
+        browser = BrowserManager(config)
+        async with PlaywrightSearcher(config, MockLLMClient(config), db_storage, browser) as searcher:  # type: ignore[arg-type]
+            await wl_manager.check_prices(searcher, None)
+
+    typer.echo("🔍 Checking watchlist prices...")
+    asyncio.run(run())
+    typer.echo("✅ Price check completed")
+
+
+@watchlist_app.command("trends")
+def watchlist_trends(
+    category: str = typer.Option("any", "--category", "-cat", help="Category filter"),
     days: int = typer.Option(30, "--days", "-d", help="Days for trend analysis"),
 ):
-    """Manage watchlist and check prices."""
-    from src.storage.manager import StorageManager as SM
-    config = load_config()
-    db_storage = SM(config.storage.db_path)
-    notifications = NotificationManager()
-    wl_manager = WatchlistManager(db_storage, notifications)
-    
-    if action == "add":
-        if not url or not title or target_price is None:
-            typer.echo("Error: --url, --title, and --target-price required for add", err=True)
-            raise typer.Exit(1)
-        
-        try:
-            item = wl_manager.add_item(
-                url,
-                title,
-                target_price,
-                condition,
-                category,
-                alert_threshold_pct=threshold,
-            )
-        except WatchlistStorageError:
-            typer.echo("Error: could not save watchlist", err=True)
-            raise typer.Exit(1) from None
-        typer.echo(f"✅ Added to watchlist: {title}")
-        typer.echo(f"  Target: {target_price}€ | Threshold: {threshold}% | Condition: {condition}")
-    
-    elif action == "remove":
-        if not url:
-            typer.echo("Error: --url required for remove", err=True)
-            raise typer.Exit(1)
-        
-        try:
-            removed = wl_manager.remove_item(url)
-        except WatchlistStorageError:
-            typer.echo("Error: could not save watchlist", err=True)
-            raise typer.Exit(1) from None
-        if removed:
-            typer.echo("✅ Removed from watchlist")
-        else:
-            typer.echo("Not found in watchlist")
-    
-    elif action == "list":
-        items = wl_manager.get_all()
-        if not items:
-            typer.echo("Watchlist is empty")
-            return
-        
-        typer.echo(f"\n📋 Watchlist ({len(items)} items)")
-        typer.echo("-" * 80)
-        for item in items:
-            status = "🎯" if item.target_price_reached else ("🔔" if item.alert_enabled else "🔕")
-            typer.echo(f"{status} {item.title[:50]}")
-            typer.echo(f"  Target: {item.target_price_eur}€ | Current: {item.current_price_eur or 'N/A'}€ | Threshold: {item.alert_threshold_pct}%")
-            typer.echo(f"  URL: {item.url}")
-            typer.echo()
-    
-    elif action == "check":
-        typer.echo("🔍 Checking watchlist prices...")
-        typer.echo("Run with: python -m src.cli watchlist check-async")
-    
-    elif action == "check-async":
-        async def run_check():
-            config = load_config()
-            db_path = config.storage.db_path
-            from src.browser.manager import BrowserManager
-            from src.llm.mock_client import MockLLMClient
-            from src.storage.manager import StorageManager as SM
-            
-            db_storage = SM(db_path)
-            notifications = NotificationManager()
-            wl_manager_async = WatchlistManager(db_storage, notifications)
-            
-            async def run():
-                from src.searcher.playwright_searcher import PlaywrightSearcher
-                browser2 = BrowserManager(load_config())
-                async with PlaywrightSearcher(load_config(), MockLLMClient(load_config()), db_storage, browser2) as searcher:  # type: ignore[arg-type]
-                    await wl_manager_async.check_prices(searcher, None)
-            
-            asyncio.run(run())
-            typer.echo("✅ Price check completed")
-        
-        asyncio.run(run_check())
-    
-    elif action == "trends":
-        from src.history.trends import TrendsAnalyzer
-        from src.storage.manager import StorageManager
-        
-        storage = StorageManager(load_config().storage.db_path)
-        analyzer = TrendsAnalyzer(storage)
-        result = analyzer.analyze_category(category, days)
-        
-        if result.get("trend") == "insufficient_data":
-            typer.echo(f"Insufficient data for {category}")
-            return
-        
-        typer.echo(f"\n📈 Trends for {category} (last {days} days)")
-        typer.echo(f"  Trend: {result['trend'].upper()} {result['avg_change_pct']:+.1f}%")
-        typer.echo(f"  Volatility: {result['avg_volatility']:.1%}")
-        typer.echo(f"  Products tracked: {result['products_tracked']}")
-        
-        if result.get("details"):
-            typer.echo("\nTop movers:")
-            for item in result["details"][:10]:
-                typer.echo(f"  {item['change_pct']:+.1f}% - {item['url'][:60]}")
-    
-    else:
-        typer.echo(f"Unknown action: {action}")
-        typer.echo("Available: add, remove, list, check, check-async, trends")
+    """Show price trends for a watchlist category."""
+    storage = StorageManager(load_config().storage.db_path)
+    analyzer = TrendsAnalyzer(storage)
+    result = analyzer.analyze_category(category, days)
+
+    if result.get("trend") == "insufficient_data":
+        typer.echo(f"Insufficient data for {category}")
+        return
+
+    typer.echo(f"\n📈 Trends for {category} (last {days} days)")
+    typer.echo(f"  Trend: {result['trend'].upper()} {result['avg_change_pct']:+.1f}%")
+    typer.echo(f"  Volatility: {result['avg_volatility']:.1%}")
+    typer.echo(f"  Products tracked: {result['products_tracked']}")
+
+    if result.get("details"):
+        typer.echo("\nTop movers:")
+        for item in result["details"][:10]:
+            typer.echo(f"  {item['change_pct']:+.1f}% - {item['url'][:60]}")
 
 
 # Selector health commands

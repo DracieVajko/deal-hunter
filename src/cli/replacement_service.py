@@ -44,7 +44,9 @@ async def find_replacements(
     storage = StorageManager(config.storage.db_path)
 
     researcher = ItemSpecsResearcher(storage=storage, config=config)
-    specs = researcher.research(item, category=category)
+    import asyncio
+
+    specs = await asyncio.to_thread(researcher.research, item, category)
     specs_dict = specs.to_dict()
 
     extracted = extract_filters_from_specs(specs_dict)

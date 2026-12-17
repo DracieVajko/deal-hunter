@@ -46,14 +46,25 @@ class EbayAdapter(BaseAdapter):
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
         cards = []
+        last_error: PlaywrightError | None = None
         for attempt in range(SEARCH_ATTEMPTS):
-            cards = await self._collect_cards(page, query, filters, category, profile)
+            try:
+                cards = await self._collect_cards(page, query, filters, category, profile)
+            except PlaywrightError as exc:
+                last_error = exc
+                cards = []
             if not cards:
-                cards = await self._collect_via_search_box(page, query, filters, profile)
+                try:
+                    cards = await self._collect_via_search_box(page, query, filters, profile)
+                except PlaywrightError as exc:
+                    last_error = exc
+                    cards = []
             if cards:
                 break
             logger.debug(f"[{self.name}] attempt {attempt + 1} returned no cards")
             await asyncio.sleep(2)
+        if not cards and last_error is not None:
+            raise last_error
 
         deals = []
         for el in cards[: max_results * 3]:
@@ -94,8 +105,8 @@ class EbayAdapter(BaseAdapter):
                 wait_until="domcontentloaded", timeout=25000,
             )
         except PlaywrightError as e:
-            logger.debug(f"[{self.name}] direct navigation failed: {e}")
-            return []
+            logger.warning(f"[{self.name}] direct navigation failed: {e}")
+            raise
 
         blocked = await self.detect_block(page)
         if blocked:
@@ -139,8 +150,8 @@ class EbayAdapter(BaseAdapter):
         except SiteBlockedError:
             raise
         except PlaywrightError as e:
-            logger.debug(f"[{self.name}] search-box flow failed: {e}")
-            return []
+            logger.warning(f"[{self.name}] search-box flow failed: {e}")
+            raise
         else:
             return cards
 

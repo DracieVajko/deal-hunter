@@ -104,21 +104,21 @@ async def build_context(
     processor_class=None,
 ) -> SearchContext:
     """Build shared resources from config, injecting injectable classes."""
+    from src.searcher.deal_strategy import SearcherDealStrategy
+
     if llm_class is None:
         from src.llm.client import LLMClient as llm_class
+        llm = llm_class(config, deal_strategy=SearcherDealStrategy())
+    elif getattr(llm_class, "__name__", "") == "LLMClient":
+        llm = llm_class(config, deal_strategy=SearcherDealStrategy())
+    else:
+        llm = llm_class(config)
     if storage_class is None:
         from src.storage.manager import StorageManager as storage_class
     if browser_manager_class is None:
         from src.browser.manager import BrowserManager as browser_manager_class
     if processor_class is None:
         from src.output.processor import ResultProcessor as processor_class
-
-    if llm_class is None:
-        from src.searcher.deal_strategy import SearcherDealStrategy
-
-        llm = llm_class(config, deal_strategy=SearcherDealStrategy())
-    else:
-        llm = llm_class(config)
     storage = storage_class(config.storage.db_path)
     browser_mgr = browser_manager_class(config)
     processor = processor_class(config, llm, brand_filter=brand_filter)
@@ -196,8 +196,6 @@ async def run_pipeline(
                 from src.agents.pipeline import DiamondPipeline
 
                 pipeline = DiamondPipeline(ctx.config, ctx.llm)
-                if not pipeline.enabled:
-                    raise RuntimeError("Diamond Search agents unavailable")
                 deals = await pipeline.run(
                     searcher, prompt, condition, category, filters
                 )

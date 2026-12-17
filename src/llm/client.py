@@ -609,25 +609,25 @@ class LLMClient:
                     temperature: float = 0.3) -> str:
         """Unified chat method with fallback chain."""
         # Try local LLMs first, but only when the backend is free.
-        our_models = {model.model for model in self.llm_config.local}
+        available_local = list(self.llm_config.local)
+        our_models = {model.model for model in available_local}
         if self._coordinator is not None:
             safe, reason = self._coordinator.check_policy(our_models)
             if not safe:
                 logger.info("Skipping local LLMs: %s", reason)
-                self.llm_config.local = []
+                available_local = []
         # Monitor: wait for a slot if the backend is busy.
-        if self._monitor is not None and self.llm_config.local:
-            for local in self.llm_config.local:
+        if self._monitor is not None and available_local:
+            kept = []
+            for local in available_local:
                 ok, reason = await self._monitor.acquire(local.model, local.type if local.type != "lmstudio" else "lmstudio")
-                if not ok:
+                if ok:
+                    kept.append(local)
+                else:
                     logger.info("Monitor could not acquire %s: %s", local.model, reason)
-                    self.llm_config.local = [
-                        candidate
-                        for candidate in self.llm_config.local
-                        if candidate is not local
-                    ]
+            available_local = kept
 
-        for local in self.llm_config.local:
+        for local in available_local:
             key = f"{local.type}:{local.endpoint}:{local.model}"
             if self._breaker.is_open(key):
                 logger.info(f"Skipping local LLM {local.type} (circuit open)")

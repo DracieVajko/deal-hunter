@@ -11,6 +11,8 @@ is.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import logging
 import re
 from dataclasses import dataclass, field
@@ -273,6 +275,8 @@ class ItemSpecsResearcher:
         )
         try:
             data = self.llm.chat_json(system, user, max_tokens=600)
+            if inspect.isawaitable(data):
+                data = asyncio.run(data)
             if isinstance(data, dict):
                 specs = ItemSpecs(
                     item_name=item_name,
@@ -320,6 +324,8 @@ class ItemSpecsResearcher:
         )
         try:
             data = self.llm.chat_json(system, user, max_tokens=400)
+            if inspect.isawaitable(data):
+                data = asyncio.run(data)
             if isinstance(data, dict):
                 return ReviewSummary(
                     summary=data.get("summary", ""),

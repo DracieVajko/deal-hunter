@@ -715,7 +715,10 @@ class PlaywrightSearcher:
                 if deal.url not in seen:
                     seen.add(deal.url)
                     all_deals.append(deal)
-        seen_urls.update(seen)
+        # Do not mutate the caller's seen_urls here: search() adds each returned
+        # deal to seen_urls itself, then passes it into the next round. If we
+        # updated it here, every returned deal would already look like a
+        # duplicate to search() and the whole round would be discarded.
         return all_deals
 
     async def _search_one_site(

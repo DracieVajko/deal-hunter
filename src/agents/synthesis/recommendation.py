@@ -2,6 +2,7 @@
 
 import logging
 from typing import ClassVar
+from src.domain.enums import Condition
 
 logger = logging.getLogger(__name__)
 
@@ -126,11 +127,11 @@ class RecommendationAgent:
         elif price < 500:
             score += 0.1
         condition = deal.get("condition", "unknown") if isinstance(deal, dict) else "unknown"
-        if condition == "new":
+        if condition == Condition.NEW:
             score += 0.15
-        elif condition == "refurbished":
+        elif condition == Condition.REFURBISHED:
             score += 0.1
-        elif condition == "used":
+        elif condition == Condition.USED:
             score += 0.05
         score += 0.1
         return min(1.0, max(0.3, score))

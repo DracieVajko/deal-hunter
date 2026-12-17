@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Protocol, Any
 
+from src.domain.enums import Category, Condition
+
 
 class PriceQuoteLike(Protocol):
     """Structural view of a price quote matching src.searcher.pricing.PriceQuote.
@@ -80,12 +82,8 @@ class Deal:
     expert_score: float | None = None
     expert_analysis: str = ""
 
-    def matches_condition(self, condition: str) -> bool:
-        if str(condition) == "any" or self.condition == condition:
-            return True
-        return False
+    def matches_condition(self, condition: Condition | str) -> bool:
+        return condition == Condition.ANY or self.condition == condition
 
-    def matches_category(self, category: str) -> bool:
-        if str(category) == "any" or self.category == category:
-            return True
-        return False
+    def matches_category(self, category: Category | str) -> bool:
+        return category == Category.ANY or self.category == category

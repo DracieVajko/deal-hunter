@@ -2,6 +2,7 @@
 
 import logging
 from typing import ClassVar
+from src.domain.enums import Condition
 
 from src.agents.base import AgentRole
 
@@ -139,9 +140,9 @@ class DomainExpertAgent:
             elif "mavic 3" in deal.get("title", "").lower():
                 parts.append("Mavic 3: Hasselblad camera, 46min flight, premium")
         condition = deal.get("condition", "unknown")
-        if condition == "refurbished":
+        if condition == Condition.REFURBISHED:
             parts.append("Refurbished: verify warranty and battery cycles")
-        elif condition == "used":
+        elif condition == Condition.USED:
             parts.append("Used: verify flight hours, crash history, battery health")
         price = deal.get("price_eur", 0)
         if price < 300:

@@ -1,24 +1,5 @@
-"""Domain enums shared by config models and runtime code."""
+"""Compatibility re-export of domain enums used in configuration models."""
 
-from __future__ import annotations
+from src.domain.enums import Category, Condition
 
-from enum import StrEnum
-
-
-class Condition(StrEnum):
-    NEW = "new"
-    USED = "used"
-    REFURBISHED = "refurbished"
-    OPEN_BOX = "open_box"
-    MARKETPLACE = "marketplace"
-    ANY = "any"
-
-
-class Category(StrEnum):
-    ELECTRONICS = "electronics"
-    APPLIANCES = "appliances"
-    AUTO = "auto"
-    HOME = "home"          # furniture, interior, DIY, garden
-    HOBBY = "hobby"        # sport, outdoor, tools, models
-    GENERAL = "general"
-    ANY = "any"
+__all__ = ["Category", "Condition"]

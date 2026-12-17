@@ -13,7 +13,6 @@ from src.cli.commands.search import (
     SearchOutcome,
     _ask_async,
     _diamond_search_async,
-    _search_async,
     run_async,
     run_search,
 )

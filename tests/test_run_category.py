@@ -166,11 +166,11 @@ def test_search_command_passes_site_plan(monkeypatch, tmp_path):
 
     monkeypatch.setattr(search_module, "ResultProcessor", FakeProcessor)
 
-    asyncio.run(
-        app_module._search_async(
-            "notebook", "any", "any", 3, str(tmp_path), 5, True
-        )
+    result = runner.invoke(
+        app_module.app,
+        ["search", "--prompt", "notebook", "--output-dir", str(tmp_path)],
     )
+    assert result.exit_code == 0, result.output
 
     assert captured["site_plan"] is not None
     assert captured["site_plan"].selected == ["alza"]

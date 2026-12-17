@@ -97,22 +97,7 @@ async def _find_replacement_async(
     winners: int,
     output_dir: str,
 ):
-    """Find replacement alternatives for a reference item.
-
-    Researches the reference item's specs, searches for similar items,
-    scores them by spec match, and ranks the best alternatives.
-    """
-    import json
-    from pathlib import Path
-
-    from src.intelligence.comparison_engine import ComparisonEngine
-    from src.intelligence.specs_researcher import ItemSpecsResearcher
-    from src.searcher.filter_extractor import extract_filters_from_specs, to_search_filters
-
-    config = _load_config()
-    storage = StorageManager(config.storage.db_path)
-
-    # Interactive wizard mode
+    """Resolve wizard answers, call the replacement service, print the summary."""
     if interactive or not item:
         from src.cli.wizard import run_wizard
 
@@ -127,22 +112,18 @@ async def _find_replacement_async(
         typer.echo("Error: --item is required (or use --interactive)", err=True)
         raise typer.Exit(1)
 
-    # Step 1: Research reference item specs
     typer.echo(f"Researching specs for: {item}")
-    researcher = ItemSpecsResearcher(storage=storage, config=config)
-    specs = researcher.research(item, category=category)
-    specs_dict = specs.to_dict()
+    from src.cli.replacement_service import find_replacements
 
-    # Step 2: Convert specs to search filters
-    extracted = extract_filters_from_specs(specs_dict)
-    if min_price:
-        extracted.min_price = float(min_price)
-    if max_price:
-        extracted.max_price = float(max_price)
-    if condition != Condition.ANY:
-        extracted.condition = condition
-    search_filters = to_search_filters(extracted)
-
+    outcome = await find_replacements(
+        item,
+        category=category,
+        condition=condition,
+        min_price=min_price,
+        max_price=max_price,
+        output_dir=output_dir,
+    )
+    specs = outcome.specs
     typer.echo(f"  Category: {specs.category}  Brand: {specs.brand or 'n/a'}  Model: {specs.model or 'n/a'}")
     if specs.price_eur:
         typer.echo(f"  Reference price: {specs.price_eur:.2f} EUR")
@@ -151,66 +132,22 @@ async def _find_replacement_async(
     if specs.battery_kwh:
         typer.echo(f"  Reference battery: {specs.battery_kwh} kWh")
 
-    # Step 3: Search for candidates
     typer.echo("\nSearching for alternatives...")
+    typer.echo(f"Found {outcome.candidate_count} candidate(s)")
 
-    ctx = await build_context(
-        config,
-        brand_filter=search_filters.brand,
-        llm_class=LLMClient,
-        storage_class=StorageManager,
-        browser_manager_class=BrowserManager,
-        processor_class=ResultProcessor,
-    )
-    result = await run_pipeline(
-        f"{specs.brand or ''} {specs.model or item}".strip(),
-        condition,
-        specs.category or "any",
-        search_filters,
-        None,
-        ctx,
-        searcher_class=PlaywrightSearcher,
-    )
-    deals = result.deals
-
-    typer.echo(f"Found {len(deals)} candidate(s)")
-
-    # Step 4: Score and compare
-    engine = ComparisonEngine()
-    comparison = engine.compare(specs_dict, deals)
-
-    # Step 5: Output results
+    comparison = outcome.comparison
     typer.echo("\n" + "=" * 60)
     typer.echo(f"REPLACEMENT ALTERNATIVES FOR: {item}")
     typer.echo("=" * 60)
-
     if comparison.winner:
         w = comparison.winner
         typer.echo(f"\nWinner: {w['title']}")
         typer.echo(f"  Site: {w['site_name']}  Price: {w['effective_price_eur']:.2f} EUR  Score: {w['score']}/100")
         for reason in w["reasons"][:5]:
             typer.echo(f"  - {reason}")
-
     for ru in comparison.runner_ups:
         typer.echo(f"\nRunner-up #{ru['rank']}: {ru['title']}")
         typer.echo(f"  Site: {ru['site_name']}  Price: {ru['effective_price_eur']:.2f} EUR  Score: {ru['score']}/100")
         for reason in ru["reasons"][:3]:
             typer.echo(f"  - {reason}")
-
-    # Save results
-    out_dir = Path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    safe_name = re.sub(r"[^a-z0-9]+", "-", item.lower()).strip("-")
-    out_path = out_dir / f"replacement_{safe_name}.json"
-    result_data = {
-        "reference": specs_dict,
-        "comparison": {
-            "winner": comparison.winner,
-            "runner_ups": comparison.runner_ups,
-            "table": comparison.comparison_table,
-            "total_candidates": comparison.total_candidates,
-        },
-    }
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(result_data, f, indent=2, ensure_ascii=False)
-    typer.echo(f"\nSaved to: {out_path}")
+    typer.echo(f"\nSaved to: {outcome.out_path}")

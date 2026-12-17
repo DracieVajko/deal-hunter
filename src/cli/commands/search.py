@@ -221,24 +221,26 @@ def run(
         run_async(
             prompt,
             prompt_file,
-            condition,
-            category,
-            winners,
-            output_format,
-            min_price,
-            max_price,
-            brand,
-            location,
-            shipping,
-            seller_type,
-            sort,
-            extra_filters,
-            country,
-            max_sites,
-            sites=_split_sites(sites),
-            llm_mode=llm,
+            SearchOptions(
+                condition=condition,
+                category=category,
+                winners=winners,
+                output_format=output_format,
+                min_price=min_price,
+                max_price=max_price,
+                brand=brand,
+                location=location,
+                shipping=shipping,
+                seller_type=seller_type,
+                sort=sort,
+                extra_filters=extra_filters,
+                country=country,
+                max_sites=max_sites,
+                sites=_split_sites(sites),
+                llm_mode=llm,
+                domain=domain,
+            ),
             debug=debug,
-            domain=domain,
         )
     )
 
@@ -264,6 +266,9 @@ class SearchOptions:
     sites: list[str] | None = None
     llm_mode: str | None = None
     domain: str | None = None
+    output_dir: str | None = None
+    max_pages: int | None = None
+    headless: bool | None = None
 
 
 @dataclass
@@ -329,6 +334,12 @@ async def run_search(
         config.search.user_country = options.country.upper()
     if options.max_sites is not None:
         config.search.max_sites = options.max_sites
+    if options.winners:
+        config.search.winners_count = options.winners
+    if options.max_pages is not None:
+        config.search.pages_per_site = options.max_pages
+    if options.headless is not None:
+        config.browser.headless = options.headless
 
     llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     try:
@@ -390,6 +401,7 @@ async def run_search(
         filters,
         options.sites,
         ctx,
+        output_dir=options.output_dir,
         on_sites=_capture_plan,
         searcher_class=PlaywrightSearcher,
     )
@@ -403,41 +415,25 @@ async def run_search(
 
 
 async def run_async(
-    prompt,
-    prompt_file,
-    condition,
-    category,
-    winners,
-    output_format,
-    min_price=None,
-    max_price=None,
-    brand=None,
-    location=None,
-    shipping=None,
-    seller_type=None,
-    sort=None,
-    extra_filters=None,
-    country=None,
-    max_sites=None,
-    sites=None,
-    llm_mode=None,
-    debug=False,
-    domain=None,
-):
+    prompt: str | None,
+    prompt_file: str | None,
+    options: SearchOptions,
+    debug: bool = False,
+) -> None:
+    """Resolve a prompt file and run one search, printing the summary."""
     if debug:
         _enable_debug_logging()
-    if domain:
+    if options.domain:
         try:
-            get(domain)
+            get(options.domain)
         except KeyError:
             typer.echo(
-                f"Error: unknown domain '{domain}'. Known domains: "
+                f"Error: unknown domain '{options.domain}'. Known domains: "
                 f"{', '.join(sorted(DOMAIN_REGISTRY))}",
                 err=True,
             )
             raise typer.Exit(1) from None
 
-    # Resolve prompt
     if prompt_file:
         import yaml
         with open(prompt_file) as f:  # noqa: ASYNC230 - small CLI startup read
@@ -447,29 +443,7 @@ async def run_async(
         typer.echo("Error: Provide --prompt or --prompt-file", err=True)
         raise typer.Exit(1)
 
-    outcome = await run_search(
-        prompt,
-        options=SearchOptions(
-            condition=condition,
-            category=category,
-            winners=winners,
-            output_format=output_format,
-            min_price=min_price,
-            max_price=max_price,
-            brand=brand,
-            location=location,
-            shipping=shipping,
-            seller_type=seller_type,
-            sort=sort,
-            extra_filters=extra_filters,
-            country=country,
-            max_sites=max_sites,
-            sites=sites,
-            llm_mode=llm_mode,
-            domain=domain,
-        ),
-        debug=debug,
-    )
+    outcome = await run_search(prompt, options=options, debug=debug)
     typer.echo(f"Found {outcome.deal_count} deals. Results in {outcome.results_dir}/")
 
 
@@ -614,109 +588,33 @@ def search(
     sites: str | None = typer.Option(None, "--sites", help="Comma-separated shop ids; overrides automatic selection"),
 ):
     """AI-powered search across multiple sites with LLM judgment."""
-    asyncio.run(
-        _search_async(
-            prompt,
-            condition,
-            category,
-            winners,
-            output_dir,
-            max_pages,
-            headless,
-            min_price,
-            max_price,
-            brand,
-            location,
-            shipping,
-            seller_type,
-            sort,
-            extra_filters,
-            country,
-            max_sites,
-            sites=_split_sites(sites),
-        )
-    )
-
-
-async def _search_async(
-    prompt,
-    condition,
-    category,
-    winners,
-    output_dir,
-    max_pages,
-    headless,
-    min_price=None,
-    max_price=None,
-    brand=None,
-    location=None,
-    shipping=None,
-    seller_type=None,
-    sort=None,
-    extra_filters=None,
-    country=None,
-    max_sites=None,
-    sites=None,
-):
-    config = _load_config()
-    config.search.winners_count = winners
-    config.search.pages_per_site = max_pages
-    config.browser.headless = headless
-    if country:
-        config.search.user_country = country.upper()
-    if max_sites is not None:
-        config.search.max_sites = max_sites
-
-    llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
-    try:
-        resolved = await _resolve_runtime_filters(
-            config,
-            prompt,
-            llm,
-            min_price=min_price,
-            max_price=max_price,
-            condition=condition,
-            brand=brand,
-            location=location,
-            shipping=shipping,
-            seller_type=seller_type,
-            sort=sort,
-            extra_filters=extra_filters,
-        )
-    except ValueError as exc:
-        typer.echo(f"Error: {exc}", err=True)
-        raise typer.Exit(1) from None
-    filters = resolved.filters
-    if condition == Condition.ANY and filters.condition:
-        condition = filters.condition
-
-    typer.echo(f"Searching for: {prompt}")
-    typer.echo(f"Condition: {condition}, Category: {category}, Winners: {winners}")
-
-    ctx = await build_context(
-        config,
-        brand_filter=filters.brand,
-        llm_class=LLMClient,
-        storage_class=StorageManager,
-        browser_manager_class=BrowserManager,
-        processor_class=ResultProcessor,
-    )
-    result = await run_pipeline(
-        prompt,
-        condition,
-        category,
-        filters,
-        sites,
-        ctx,
+    options = SearchOptions(
+        condition=condition,
+        category=category,
+        winners=winners,
+        min_price=min_price,
+        max_price=max_price,
+        brand=brand,
+        location=location,
+        shipping=shipping,
+        seller_type=seller_type,
+        sort=sort,
+        extra_filters=extra_filters,
+        country=country,
+        max_sites=max_sites,
+        sites=_split_sites(sites),
         output_dir=output_dir,
-        searcher_class=PlaywrightSearcher,
+        max_pages=max_pages,
+        headless=headless,
     )
 
-    typer.echo(f"Found {len(result.deals)} deals")
-    for d in result.deals[:winners]:
-        typer.echo(f"  {d.site_name:<10} {d.price_eur:>9.2f} EUR {d.condition:<10} {d.title[:50]}")
+    async def _run() -> None:
+        typer.echo(f"Searching for: {prompt}")
+        outcome = await run_search(prompt, options=options)
+        typer.echo(f"Found {outcome.deal_count} deals")
+        typer.echo(f"Results in {outcome.results_dir}/")
 
-    typer.echo(f"Results in {result.results_dir}/")
+    asyncio.run(_run())
 
 
 def discover_web(

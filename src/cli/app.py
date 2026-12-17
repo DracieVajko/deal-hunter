@@ -136,7 +136,6 @@ def ask(
 ):
     """Prompt-only search: describe what you want, the app infers the rest."""
     if debug:
-        import logging
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
     asyncio.run(_ask_async(country, max_sites, _split_sites(sites), debug))
 
@@ -149,7 +148,6 @@ async def _ask_async(
 ) -> None:
     config = _load_config()
     if debug:
-        import logging
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
 
     typer.echo("")
@@ -237,7 +235,6 @@ def run(
 ):
     """Run a single search cycle."""
     if debug:
-        import logging
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
     asyncio.run(
         run_async(
@@ -327,7 +324,6 @@ async def run_search(
     config = _load_config()
 
     if debug:
-        import logging
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
 
     # Restrict the LLM backend when the caller asked for one.
@@ -441,7 +437,6 @@ async def run_async(
     domain=None,
 ):
     if debug:
-        import logging
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
     if domain:
         try:
@@ -654,7 +649,6 @@ def local_state():
     Loads and unloads nothing. Use this to check whether another model is
     occupying LM Studio or Ollama before starting a run.
     """
-    from src.llm.client import LLMClient
 
     llm = LLMClient(_load_config())
     typer.echo(llm.describe_local_state())
@@ -1059,7 +1053,6 @@ def research_specs(
     from pathlib import Path
 
     from src.intelligence.specs_researcher import ItemSpecsResearcher
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1139,12 +1132,9 @@ async def _find_replacement_async(
     import json
     from pathlib import Path
 
-    from src.cli.search_service import build_context, run_pipeline
     from src.intelligence.comparison_engine import ComparisonEngine
     from src.intelligence.specs_researcher import ItemSpecsResearcher
-    from src.llm.client import LLMClient
     from src.searcher.filter_extractor import extract_filters_from_specs, to_search_filters
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1292,7 +1282,6 @@ def alert_rule_add(
     cooldown_minutes: int = typer.Option(60, "--cooldown-minutes", help="Cooldown in minutes"),
 ):
     """Add a price alert rule."""
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1307,7 +1296,6 @@ def alert_rule_add(
 @alert_rule_app.command("list")
 def alert_rule_list():
     """List price alert rules."""
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1329,7 +1317,6 @@ def alert_rule_remove(
     url: str = typer.Option(..., "--url", "-u", help="Product URL"),
 ):
     """Remove an alert rule by URL."""
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1342,7 +1329,6 @@ def alert_rule_enable(
     url: str = typer.Option(..., "--url", "-u", help="Product URL"),
 ):
     """Enable an alert rule by URL."""
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)
@@ -1355,7 +1341,6 @@ def alert_rule_disable(
     url: str = typer.Option(..., "--url", "-u", help="Product URL"),
 ):
     """Disable an alert rule by URL."""
-    from src.storage.manager import StorageManager
 
     config = _load_config()
     storage = StorageManager(config.storage.db_path)

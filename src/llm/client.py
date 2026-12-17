@@ -49,7 +49,7 @@ _CHEAPEST_WORDS = (
 # Gemini thinking models spend output tokens on reasoning before they emit any
 # text. With a 16-token budget the answer was cut off entirely and the provider
 # looked "empty" even though it answered 200 OK. The floor is read from the
-# environment on each call; see _gemini_min_output_tokens().
+# environment on each call; see gemini_min_output_tokens().
 
 # HTTP statuses that mean "this credential will never work in this run".
 PERMANENT_AUTH_ERRORS = frozenset({401, 403})
@@ -63,18 +63,19 @@ def _timeout_from_env(name: str = "ADS_LOCAL_LLM_TIMEOUT", default: float = 900.
         return default
 
 
-def _gemini_min_output_tokens() -> int:
+def local_timeout() -> float:
+    """HTTP timeout (seconds) for local LLM providers, read from the env."""
+    return _timeout_from_env("ADS_LOCAL_LLM_TIMEOUT", 900.0)
+
+
+def cloud_timeout() -> float:
+    """HTTP timeout (seconds) for cloud LLM providers, read from the env."""
+    return _timeout_from_env("ADS_CLOUD_LLM_TIMEOUT", 120.0)
+
+
+def gemini_min_output_tokens() -> int:
+    """Minimum Gemini output-token budget, read from the env on each call."""
     return max(1, int(_timeout_from_env("ADS_GEMINI_MIN_OUTPUT_TOKENS", 512)))
-
-
-def __getattr__(name: str):
-    if name == "LOCAL_TIMEOUT":
-        return _timeout_from_env("ADS_LOCAL_LLM_TIMEOUT", 900.0)
-    if name == "CLOUD_TIMEOUT":
-        return _timeout_from_env("ADS_CLOUD_LLM_TIMEOUT", 120.0)
-    if name == "GEMINI_MIN_OUTPUT_TOKENS":
-        return _gemini_min_output_tokens()
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")  # noqa: TRY003
 
 
 
@@ -1174,9 +1175,9 @@ class LLMClient:
             if effort:
                 payload["reasoning_effort"] = effort
 
-        # Local inference may need a long prefill/load window (see LOCAL_TIMEOUT).
+        # Local inference may need a long prefill/load window (see local_timeout()).
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or _timeout_from_env()))
+        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or local_timeout()))
         response.raise_for_status()
         return _content_from(response.json())
 
@@ -1222,7 +1223,7 @@ class LLMClient:
             "max_tokens": max_tokens
         }
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or _timeout_from_env("ADS_CLOUD_LLM_TIMEOUT", 120.0)))
+        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or cloud_timeout()))
         response.raise_for_status()
         return _content_from(response.json())
 
@@ -1235,7 +1236,7 @@ class LLMClient:
         # Gemini doesn't support system prompt separately, combine them.
         # Thinking models burn the output budget on internal reasoning first,
         # so a small max_tokens returns finishReason=MAX_TOKENS with no answer.
-        budget = max(max_tokens, _gemini_min_output_tokens())
+        budget = max(max_tokens, gemini_min_output_tokens())
         payload = {
             "contents": [{"parts": [{"text": f"{system}\n\n{user}"}]}],
             "generationConfig": {
@@ -1244,7 +1245,7 @@ class LLMClient:
             }
         }
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or _timeout_from_env("ADS_CLOUD_LLM_TIMEOUT", 120.0)))
+        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or cloud_timeout()))
         response.raise_for_status()
         return _content_from_gemini(response.json())
 
@@ -1267,7 +1268,7 @@ class LLMClient:
             "max_tokens": max_tokens
         }
         loop = asyncio.get_event_loop()
-        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or _timeout_from_env("ADS_CLOUD_LLM_TIMEOUT", 120.0)))
+        response = await loop.run_in_executor(None, lambda: _post_with_retry(api_url, headers=headers, json_body=payload, timeout=request_timeout or cloud_timeout()))
         response.raise_for_status()
         return _content_from(response.json())
 

@@ -48,7 +48,7 @@ async def test_empty_reply_advances_to_next_provider(monkeypatch):
         calls.append(provider)
         return "" if provider == "openrouter" else "gemini answer"
 
-    monkeypatch.setattr(mod, "CLOUD_TIMEOUT", 5)
+    monkeypatch.setattr(mod, "cloud_timeout", lambda: 5.0)
     for key in ("OPENROUTER_KEY", "GEMINI_KEY"):
         monkeypatch.setenv(key, "x")
 

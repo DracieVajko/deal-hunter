@@ -66,7 +66,7 @@ async def test_gemini_output_budget_has_a_floor(monkeypatch):
 
     assert reply == "OK"
     budget = captured["generationConfig"]["maxOutputTokens"]
-    assert budget >= mod.GEMINI_MIN_OUTPUT_TOKENS
+    assert budget >= mod.gemini_min_output_tokens()
 
 
 @pytest.mark.asyncio

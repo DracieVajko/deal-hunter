@@ -22,6 +22,13 @@ class FakePage:
         self.pages = pages or {}
         self.fail = fail
         self.visited: list[str] = []
+        self.url = "https://www.bazos.sk/search.php?hledat=pc"
+
+    async def title(self) -> str:
+        return "Bazos"
+
+    async def content(self) -> str:
+        return ""
 
     async def goto(self, url: str, **kwargs) -> None:
         if self.fail:

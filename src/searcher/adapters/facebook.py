@@ -8,7 +8,7 @@ from playwright.async_api import Page
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal
+from .base import BaseAdapter, Deal, SiteBlockedError
 from src.searcher.pricing import extract_price_signals
 
 logger = logging.getLogger(__name__)
@@ -40,9 +40,18 @@ class FacebookAdapter(BaseAdapter):
                 page, query, filters, category, profile,
                 wait_until="networkidle", timeout=45000,
             )
-            await page.wait_for_selector(self.results_selector, timeout=20000)
         except PlaywrightError as e:
             logger.debug(f"[{self.name}] Navigation error: {e}")
+            return []
+
+        blocked = await self.detect_block(page)
+        if blocked:
+            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
+
+        try:
+            await page.wait_for_selector(self.results_selector, timeout=20000)
+        except PlaywrightError as e:
+            logger.debug(f"[{self.name}] results not found: {e}")
             return []
 
         applied = await self._apply_filters(page, filters, profile)

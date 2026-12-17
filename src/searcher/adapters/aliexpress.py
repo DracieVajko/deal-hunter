@@ -17,7 +17,7 @@ from playwright.async_api import Page
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal
+from .base import BaseAdapter, Deal, SiteBlockedError
 
 logger = logging.getLogger(__name__)
 
@@ -52,9 +52,18 @@ class AliExpressAdapter(BaseAdapter):
     ) -> list[Deal]:
         try:
             await self._goto_search(page, query, filters, category, profile)
-            await page.wait_for_selector(self.item_selector, timeout=30000)
         except PlaywrightError as e:
             logger.debug(f"[{self.name}] Navigation error: {e}")
+            return []
+
+        blocked = await self.detect_block(page)
+        if blocked:
+            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
+
+        try:
+            await page.wait_for_selector(self.item_selector, timeout=30000)
+        except PlaywrightError as e:
+            logger.debug(f"[{self.name}] results not found: {e}")
             return []
 
         applied = await self._apply_filters(page, filters, profile)

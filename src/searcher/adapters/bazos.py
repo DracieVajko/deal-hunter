@@ -12,7 +12,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.pricing import build_price_quote, extract_price_signals
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal
+from .base import BaseAdapter, Deal, SiteBlockedError
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +47,15 @@ class BazosAdapter(BaseAdapter):
     ) -> list[Deal]:
         try:
             await self._goto_search(page, query, filters, category, profile)
+        except PlaywrightError as e:
+            logger.debug(f"[{self.name}] Navigation error: {e}")
+            return []
+
+        blocked = await self.detect_block(page)
+        if blocked:
+            raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
+
+        try:
             # Wait a bit for cookie consent to appear
             await asyncio.sleep(2)
             # Handle cookie consent (TermsFeed used by Bazos)
@@ -54,7 +63,7 @@ class BazosAdapter(BaseAdapter):
             await page.wait_for_selector(self.results_selector, timeout=15000)
             await page.wait_for_selector(self.item_selector, timeout=10000)
         except PlaywrightError as e:
-            logger.debug(f"[{self.name}] Navigation error: {e}")
+            logger.debug(f"[{self.name}] results not found: {e}")
             return []
 
         applied = await self._apply_filters(page, filters, profile)

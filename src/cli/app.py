@@ -197,10 +197,12 @@ async def _ask_async(
 
     outcome = await run_search(
         prompt,
-        country=country.upper(),
-        max_sites=max_sites,
-        sites=sites,
-        llm_mode=llm_mode,
+        options=SearchOptions(
+            country=country.upper(),
+            max_sites=max_sites,
+            sites=sites,
+            llm_mode=llm_mode,
+        ),
         debug=debug,
         brief=_brief,
         plan=_plan,
@@ -264,6 +266,29 @@ def run(
 
 
 @dataclass
+class SearchOptions:
+    """Optional overrides for one search run (CLI flags / wizard answers)."""
+
+    condition: str = Condition.ANY
+    category: str | None = None
+    winners: int | None = None
+    output_format: str | None = None
+    min_price: str | None = None
+    max_price: str | None = None
+    brand: str | None = None
+    location: str | None = None
+    shipping: str | None = None
+    seller_type: str | None = None
+    sort: str | None = None
+    extra_filters: list[str] | None = None
+    country: str | None = None
+    max_sites: int | None = None
+    sites: list[str] | None = None
+    llm_mode: str | None = None
+    domain: str | None = None
+
+
+@dataclass
 class SearchBrief:
     """What the pipeline understood from the request before searching."""
 
@@ -287,24 +312,8 @@ class SearchOutcome:
 async def run_search(
     prompt: str,
     *,
-    condition: str = Condition.ANY,
-    category: str | None = None,
-    winners: int | None = None,
-    output_format: str | None = None,
-    min_price: str | None = None,
-    max_price: str | None = None,
-    brand: str | None = None,
-    location: str | None = None,
-    shipping: str | None = None,
-    seller_type: str | None = None,
-    sort: str | None = None,
-    extra_filters: list[str] | None = None,
-    country: str | None = None,
-    max_sites: int | None = None,
-    sites: list[str] | None = None,
-    llm_mode: str | None = None,
+    options: SearchOptions | None = None,
     debug: bool = False,
-    domain: str | None = None,
     brief: Callable[[SearchBrief], None] | None = None,
     plan: Callable[[list[str]], None] | None = None,
 ) -> SearchOutcome:
@@ -314,6 +323,7 @@ async def run_search(
     ``plan`` sees the chosen shop names; ``run`` and ``ask`` share this code
     and each presents the outcome in its own words.
     """
+    options = options or SearchOptions()
     config = _load_config()
 
     if debug:
@@ -321,46 +331,47 @@ async def run_search(
         logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
 
     # Restrict the LLM backend when the caller asked for one.
-    if llm_mode == "local":
+    if options.llm_mode == "local":
         config.llm.api_fallback = []
-    elif llm_mode == "cloud":
+    elif options.llm_mode == "cloud":
         config.llm.local = []
 
     # Override config
-    if winners:
-        config.search.winners_count = winners
-    if output_format:
-        config.output.format = output_format  # type: ignore[assignment]
-    if country:
-        config.search.user_country = country.upper()
-    if max_sites is not None:
-        config.search.max_sites = max_sites
+    if options.winners:
+        config.search.winners_count = options.winners
+    if options.output_format:
+        config.output.format = options.output_format  # type: ignore[assignment]
+    if options.country:
+        config.search.user_country = options.country.upper()
+    if options.max_sites is not None:
+        config.search.max_sites = options.max_sites
 
     llm = LLMClient(config)
     try:
-        _validate_category_arg(category)
+        _validate_category_arg(options.category)
         resolved = await _resolve_runtime_filters(
             config,
             prompt,
             llm,
-            min_price=min_price,
-            max_price=max_price,
-            condition=condition,
-            brand=brand,
-            location=location,
-            shipping=shipping,
-            seller_type=seller_type,
-            sort=sort,
-            extra_filters=extra_filters,
+            min_price=options.min_price,
+            max_price=options.max_price,
+            condition=options.condition,
+            brand=options.brand,
+            location=options.location,
+            shipping=options.shipping,
+            seller_type=options.seller_type,
+            sort=options.sort,
+            extra_filters=options.extra_filters,
         )
     except ValueError as exc:
         typer.echo(f"Error: {exc}", err=True)
         raise typer.Exit(1) from None
+    condition = options.condition
     filters = resolved.filters
     if condition == Condition.ANY and filters.condition:
         condition = filters.condition
     # An explicit --category (including 'any') outranks the model's guess.
-    effective_category = category if category else (resolved.category or Category.ANY)
+    effective_category = options.category if options.category else (resolved.category or Category.ANY)
     if brief:
         brief(
             SearchBrief(
@@ -393,7 +404,7 @@ async def run_search(
         condition,
         effective_category,
         filters,
-        sites,
+        options.sites,
         ctx,
         on_sites=_capture_plan,
         searcher_class=PlaywrightSearcher,
@@ -455,24 +466,26 @@ async def run_async(
 
     outcome = await run_search(
         prompt,
-        condition=condition,
-        category=category,
-        winners=winners,
-        output_format=output_format,
-        min_price=min_price,
-        max_price=max_price,
-        brand=brand,
-        location=location,
-        shipping=shipping,
-        seller_type=seller_type,
-        sort=sort,
-        extra_filters=extra_filters,
-        country=country,
-        max_sites=max_sites,
-        sites=sites,
-        llm_mode=llm_mode,
+        options=SearchOptions(
+            condition=condition,
+            category=category,
+            winners=winners,
+            output_format=output_format,
+            min_price=min_price,
+            max_price=max_price,
+            brand=brand,
+            location=location,
+            shipping=shipping,
+            seller_type=seller_type,
+            sort=sort,
+            extra_filters=extra_filters,
+            country=country,
+            max_sites=max_sites,
+            sites=sites,
+            llm_mode=llm_mode,
+            domain=domain,
+        ),
         debug=debug,
-        domain=domain,
     )
     typer.echo(f"Found {outcome.deal_count} deals. Results in {outcome.results_dir}/")
 

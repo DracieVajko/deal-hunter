@@ -20,19 +20,15 @@ def _stub(monkeypatch, tmp_path):
     async def fake_run_search(
         prompt,
         *,
-        condition="any",
-        category=None,
-        country=None,
-        max_sites=None,
-        sites=None,
+        options=None,
         brief=None,
         plan=None,
         **kwargs,
     ):
         calls["prompt"] = prompt
-        calls["country"] = country
-        calls["max_sites"] = max_sites
-        calls["sites"] = sites
+        calls["country"] = options.country if options else None
+        calls["max_sites"] = options.max_sites if options else None
+        calls["sites"] = options.sites if options else None
         brief(
             app_module.SearchBrief(
                 filters=SearchFilters(max_price=200.0, condition="used"),
@@ -114,8 +110,7 @@ def test_ask_shows_any_without_a_guess(monkeypatch, tmp_path):
     config.output.directory = str(tmp_path)
     monkeypatch.setattr(app_module, "load_config", lambda *a, **k: config)
 
-    async def fake_run_search(prompt, *, condition="any", category=None,
-                              country=None, max_sites=None, brief=None, plan=None,
+    async def fake_run_search(prompt, *, options=None, brief=None, plan=None,
                               **kwargs):
         calls["prompt"] = prompt
         brief(app_module.SearchBrief(

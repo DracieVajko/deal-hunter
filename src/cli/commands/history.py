@@ -16,6 +16,16 @@ from src.storage.manager import StorageManager
 history_app = typer.Typer(help="History, trends, watchlist, and monitoring commands")
 
 
+def _print_top_movers(details: list[dict], *, title: str = "Top movers") -> None:
+    """Render the top mover lines shared by trends and watchlist trends."""
+    if not details:
+        return
+    typer.echo(f"\n{title}:")
+    for item in details[:10]:
+        emoji = "📉" if item["change_pct"] < 0 else "📈"
+        typer.echo(f"  {emoji} {item['change_pct']:+.1f}% - {item['url'][:60]}")
+
+
 @history_app.command()
 def history(
     url: str = typer.Argument(..., help="Product URL to show history for"),
@@ -73,11 +83,7 @@ def trends(
             typer.echo(f"Insufficient data for {category} (need more price history)")
             return
         
-        if result.get("details"):
-            typer.echo(f"\nTop movers in {category}:")
-            for item in result["details"][:10]:
-                emoji = "📉" if item["change_pct"] < 0 else "📈"
-                typer.echo(f"  {emoji} {item['change_pct']:+.1f}% - {item['url'][:60]}")
+        _print_top_movers(result.get("details") or [], title=f"Top movers in {category}")
     else:
         all_trends = analyzer.get_all_category_trends(days)
         
@@ -208,10 +214,7 @@ def watchlist_trends(
     typer.echo(f"  Volatility: {result['avg_volatility']:.1%}")
     typer.echo(f"  Products tracked: {result['products_tracked']}")
 
-    if result.get("details"):
-        typer.echo("\nTop movers:")
-        for item in result["details"][:10]:
-            typer.echo(f"  {item['change_pct']:+.1f}% - {item['url'][:60]}")
+    _print_top_movers(result.get("details") or [])
 
 
 # Selector health commands

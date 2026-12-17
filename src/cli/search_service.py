@@ -62,7 +62,9 @@ def build_notification_manager(config: AppConfig) -> NotificationManager:
     from src.notifications.channels.webhook import WebhookChannel
     from src.notifications.manager import NotificationManager
 
-    nm = NotificationManager()
+    nm = NotificationManager(
+        cooldown_seconds=config.notifications.default_cooldown_seconds
+    )
     nm.add_channel(ConsoleChannel())
     for ch in config.notifications.channels:
         ctype = (ch.type or "console").lower()
@@ -88,8 +90,8 @@ def build_notification_manager(config: AppConfig) -> NotificationManager:
                 )
                 if url:
                     nm.add_channel(DiscordChannel(name=ch.name or "discord", webhook_url=url))
-        except Exception:  # noqa: BLE001 - a misconfigured channel must not break the run
-            logger.debug("Failed to add notification channel %s", ctype)
+        except Exception as exc:  # noqa: BLE001 - a misconfigured channel must not break the run
+            logger.warning("Failed to add notification channel %s: %s", ctype, exc)
     return nm
 
 

@@ -12,8 +12,6 @@ from src.intelligence.change_detector import ChangeDetector
 from src.intelligence.price_tracker import PriceTracker
 from src.llm.client import LLMClient
 from src.notifications.base import Alert
-from src.notifications.channels.console import ConsoleChannel
-from src.notifications.manager import NotificationManager
 from src.searcher.playwright_searcher import PlaywrightSearcher
 from src.storage.manager import StorageManager
 from src.utils.time import utcnow_stamp
@@ -58,45 +56,10 @@ async def _monitor_async(
 
     config = load_config()
 
-    # Notification manager from config
-    notif = NotificationManager(
-        cooldown_seconds=config.notifications.default_cooldown_seconds,
-    )
-    notif.add_channel(ConsoleChannel())
-    try:
-        from src.notifications.channels.system import SystemChannel
-        notif.add_channel(SystemChannel())
-    except Exception as exc:
-        logger.debug("System channel init skipped: %s", exc)
-    try:
-        from src.notifications.channels.email import EmailChannel
-        notif.add_channel(EmailChannel())
-    except Exception as exc:
-        logger.debug("Email channel init skipped: %s", exc)
-    try:
-        from src.notifications.channels.webhook import WebhookChannel
-        for ch in config.notifications.channels:
-            if ch.type == "webhook":
-                url = (ch.settings or {}).get("url")
-                if not url:
-                    logger.debug("Webhook channel %s has no settings.url", ch.name)
-                    continue
-                notif.add_channel(WebhookChannel(ch.name, url))
-    except Exception as exc:
-        logger.debug("Webhook channel init skipped: %s", exc)
-    try:
-        from src.notifications.channels.discord import DiscordChannel
-        for ch in config.notifications.channels:
-            if ch.type == "discord":
-                url = (ch.settings or {}).get("webhook_url")
-                if not url:
-                    logger.debug(
-                        "Discord channel %s has no settings.webhook_url", ch.name
-                    )
-                    continue
-                notif.add_channel(DiscordChannel(ch.name, url))
-    except Exception as exc:
-        logger.debug("Discord channel init skipped: %s", exc)
+    # Notification manager from shared config-aware builder
+    from src.cli.search_service import build_notification_manager
+
+    notif = build_notification_manager(config)
 
     # Resolve prompt
     if prompt_file:

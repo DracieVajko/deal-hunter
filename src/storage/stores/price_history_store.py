@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import logging
+
 import json
 
 from datetime import timedelta
 from src.domain.deal import Deal
 from src.searcher.pricing import comparable_price
 from src.utils.time import utcnow, utcnow_iso, utcnow_stamp
+
+
+logger = logging.getLogger(__name__)
 
 
 class PriceHistoryStoreMixin:
@@ -138,7 +143,8 @@ class PriceHistoryStoreMixin:
                 continue
             try:
                 metadata = json.loads(latest_deal) if isinstance(latest_deal, str) else latest_deal
-            except (json.JSONDecodeError, TypeError):
+            except (json.JSONDecodeError, TypeError) as exc:
+                logger.warning("Could not decode metadata for %s: %s", url, exc)
                 continue
 
             price_quote = metadata.get("price_quote", {}) if isinstance(metadata, dict) else {}

@@ -25,8 +25,12 @@ class NotificationManager:
     def add_rule(self, rule):
         self._alert_rules.append(rule)
 
-    async def notify(self, message: str) -> bool:
-        """Send a simple deduped notification. Returns True if sent, False if deduped."""
+    async def should_notify(self, message: str) -> bool:
+        """Record *message* and return True when it is outside its cooldown.
+
+        This is a pure dedup/cooldown gate; actual delivery happens in
+        :meth:`send_alert`.
+        """
         now = time.time()
         last = self._seen.get(message, 0)
         if now - last < self.cooldown_seconds:

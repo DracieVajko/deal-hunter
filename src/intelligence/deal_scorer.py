@@ -16,6 +16,7 @@ Scoring criteria (weights, redistributed if a criterion is missing):
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, field
 
@@ -49,6 +50,17 @@ class ScoringCriteria:
 class DealScorer:
     """Scores candidate deals against reference ItemSpecs."""
 
+    # criterion key -> method name; every scorer takes (deal, reference_specs)
+    _CRITERION_SCORERS: dict[str, str] = {
+        "price": "_score_price",
+        "power": "_score_power",
+        "weight": "_score_weight",
+        "battery": "_score_battery",
+        "condition": "_score_condition",
+        "warranty": "_score_warranty",
+        "trust": "_score_trust",
+    }
+
     def __init__(self, criteria: ScoringCriteria | None = None):
         self.criteria = criteria or ScoringCriteria()
 
@@ -77,54 +89,16 @@ class DealScorer:
         criterion_scores: dict[str, float] = {}
         reasons: list[str] = []
 
-        # Price match
-        if applicable.get("price", 0) > 0:
-            p_score, p_reason = self._score_price(deal, reference_specs)
-            criterion_scores["price"] = p_score
-            if p_reason:
-                reasons.append(p_reason)
-
-        # Power match
-        if applicable.get("power", 0) > 0:
-            pw_score, pw_reason = self._score_power(deal, reference_specs)
-            criterion_scores["power"] = pw_score
-            if pw_reason:
-                reasons.append(pw_reason)
-
-        # Weight match
-        if applicable.get("weight", 0) > 0:
-            w_score, w_reason = self._score_weight(deal, reference_specs)
-            criterion_scores["weight"] = w_score
-            if w_reason:
-                reasons.append(w_reason)
-
-        # Battery/range match
-        if applicable.get("battery", 0) > 0:
-            b_score, b_reason = self._score_battery(deal, reference_specs)
-            criterion_scores["battery"] = b_score
-            if b_reason:
-                reasons.append(b_reason)
-
-        # Condition
-        if applicable.get("condition", 0) > 0:
-            c_score, c_reason = self._score_condition(deal)
-            criterion_scores["condition"] = c_score
+        for key, weight in applicable.items():
+            if weight <= 0:
+                continue
+            method_name = self._CRITERION_SCORERS.get(key)
+            if method_name is None:
+                continue
+            c_score, c_reason = getattr(self, method_name)(deal, reference_specs)
+            criterion_scores[key] = c_score
             if c_reason:
                 reasons.append(c_reason)
-
-        # Warranty
-        if applicable.get("warranty", 0) > 0:
-            w_score, w_reason = self._score_warranty(deal)
-            criterion_scores["warranty"] = w_score
-            if w_reason:
-                reasons.append(w_reason)
-
-        # Trust
-        if applicable.get("trust", 0) > 0:
-            t_score, t_reason = self._score_trust(deal)
-            criterion_scores["trust"] = t_score
-            if t_reason:
-                reasons.append(t_reason)
 
         # Weighted total
         weighted = sum(
@@ -263,7 +237,7 @@ class DealScorer:
             reason += f" / {ref_km} km"
         return round(score, 1), reason
 
-    def _score_condition(self, deal) -> tuple[float, str]:
+    def _score_condition(self, deal, specs: dict) -> tuple[float, str]:
         """Score condition preference (new > refurbished > used)."""
         condition = (getattr(deal, "condition", None) or "unknown").lower()
         scores = {
@@ -277,7 +251,7 @@ class DealScorer:
         reason = f"Condition: {condition}"
         return score, reason
 
-    def _score_warranty(self, deal) -> tuple[float, str]:
+    def _score_warranty(self, deal, specs: dict) -> tuple[float, str]:
         """Score warranty availability."""
         warranty = getattr(deal, "warranty", None) or ""
         seller_type = getattr(deal, "seller_type", "") or ""
@@ -289,7 +263,7 @@ class DealScorer:
             reason = "No warranty info"
         return score, reason
 
-    def _score_trust(self, deal) -> tuple[float, str]:
+    def _score_trust(self, deal, specs: dict) -> tuple[float, str]:
         """Score from PriceQuote trust (0-1 -> 0-100)."""
         quote = getattr(deal, "price_quote", None)
         if quote is not None and hasattr(quote, "trust"):
@@ -312,63 +286,33 @@ class DealScorer:
         price = getattr(deal, "price_eur", None)
         return float(price) if price else None
 
-    def _deal_power_kw(self, deal) -> float | None:
+    @staticmethod
+    def _metadata_number(deal, key: str) -> float | None:
+        """Read a numeric value from ``deal.metadata`` (dict or JSON string)."""
         extras = getattr(deal, "metadata", {}) or {}
         if isinstance(extras, str):
             try:
-                import json
                 extras = json.loads(extras)
             except (json.JSONDecodeError, TypeError):
-                extras = {}
-        # Power may be in extras as power_kw
-        if isinstance(extras, dict) and extras.get("power_kw"):
-            try:
-                return float(extras["power_kw"])
-            except (ValueError, TypeError):
-                pass
-        return None
+                return None
+        if not isinstance(extras, dict):
+            return None
+        value = extras.get(key)
+        if not value:
+            return None
+        try:
+            return float(value)
+        except (ValueError, TypeError):
+            return None
+
+    def _deal_power_kw(self, deal) -> float | None:
+        return self._metadata_number(deal, "power_kw")
 
     def _deal_weight_kg(self, deal) -> float | None:
-        extras = getattr(deal, "metadata", {}) or {}
-        if isinstance(extras, str):
-            try:
-                import json
-                extras = json.loads(extras)
-            except (json.JSONDecodeError, TypeError):
-                extras = {}
-        if isinstance(extras, dict) and extras.get("weight_kg"):
-            try:
-                return float(extras["weight_kg"])
-            except (ValueError, TypeError):
-                pass
-        return None
+        return self._metadata_number(deal, "weight_kg")
 
     def _deal_battery_kwh(self, deal) -> float | None:
-        extras = getattr(deal, "metadata", {}) or {}
-        if isinstance(extras, str):
-            try:
-                import json
-                extras = json.loads(extras)
-            except (json.JSONDecodeError, TypeError):
-                extras = {}
-        if isinstance(extras, dict) and extras.get("battery_kwh"):
-            try:
-                return float(extras["battery_kwh"])
-            except (ValueError, TypeError):
-                pass
-        return None
+        return self._metadata_number(deal, "battery_kwh")
 
     def _deal_range_km(self, deal) -> float | None:
-        extras = getattr(deal, "metadata", {}) or {}
-        if isinstance(extras, str):
-            try:
-                import json
-                extras = json.loads(extras)
-            except (json.JSONDecodeError, TypeError):
-                extras = {}
-        if isinstance(extras, dict) and extras.get("range_km"):
-            try:
-                return float(extras["range_km"])
-            except (ValueError, TypeError):
-                pass
-        return None
+        return self._metadata_number(deal, "range_km")

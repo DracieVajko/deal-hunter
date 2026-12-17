@@ -312,7 +312,14 @@ async def run_search(
     if options.winners:
         config.search.winners_count = options.winners
     if options.output_format:
-        config.output.format = options.output_format  # type: ignore[assignment]
+        if options.output_format not in ("json", "markdown", "both"):
+            typer.echo(
+                f"Error: unknown output format '{options.output_format}'. "
+                "Allowed: json, markdown, both",
+                err=True,
+            )
+            raise typer.Exit(1)
+        config.output.format = options.output_format
     if options.country:
         config.search.user_country = options.country.upper()
     if options.max_sites is not None:

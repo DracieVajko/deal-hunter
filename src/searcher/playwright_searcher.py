@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
-from playwright.async_api import Browser, BrowserContext, Page
+from playwright.async_api import Browser, BrowserContext, Page, Error as PlaywrightError
 
 from src.config.models import AppConfig, Category, Condition, WebsiteConfig
 from src.diagnostics.selector_health import SelectorHealthTracker
@@ -55,6 +55,10 @@ except ImportError:
     DIAMOND_SEARCH_AVAILABLE = False
 
 logger = logging.getLogger(__name__)
+
+
+class BrowserCrashError(Exception):
+    """Raised when the browser/page context dies mid-search so the caller can retry."""
 
 
 @dataclass
@@ -721,6 +725,71 @@ class PlaywrightSearcher:
         category: str,
         filters: SearchFilters | None,
     ) -> list[Deal]:
+        """Search one site, retrying transient browser crashes with backoff.
+
+        A crashed page/context (TargetClosedError) is retried a couple of times
+        with exponential backoff. If the browser is still dead, the browser
+        manager is reset and one final attempt is made on a fresh browser.
+        When everything fails the site is recorded in _skipped_sites so the
+        report shows why it was missing instead of silently returning nothing.
+        """
+        max_retries = 2
+        delay = 2.0
+        for attempt in range(max_retries + 1):
+            try:
+                return await self._search_one_site_once(site, query, category, filters)
+            except BrowserCrashError as exc:
+                if attempt < max_retries:
+                    logger.warning(
+                        "[%s] Browser crash on attempt %d/%d, retrying in %.0fs: %s",
+                        site.name, attempt + 1, max_retries + 1, delay, exc,
+                    )
+                    await asyncio.sleep(delay)
+                    delay *= 2
+                    continue
+                logger.error(
+                    "[%s] Browser crash after %d attempts, resetting browser: %s",
+                    site.name, max_retries + 1, exc,
+                )
+                if await self._reset_browser():
+                    try:
+                        return await self._search_one_site_once(site, query, category, filters)
+                    except BrowserCrashError as exc2:
+                        logger.error(
+                            "[%s] Search failed on fresh browser: %s", site.name, exc2,
+                        )
+                self._skipped_sites.append(
+                    {"name": site.name, "reason": f"browser crashed: {exc}"}
+                )
+                return []
+        return []
+
+    async def _reset_browser(self) -> bool:
+        """Close and recreate the browser manager after a persistent crash."""
+        try:
+            close = getattr(self.browser_manager, "close", None)
+            if close is not None:
+                await close()
+        except Exception as exc:  # noqa: BLE001 - reset is best effort
+            logger.warning("Browser reset close failed: %s", exc)
+        try:
+            fresh = type(self.browser_manager)(self.config)
+            self.browser_manager = fresh
+            self.browser = None
+            self.page = None
+            await self.browser_manager.get_browser()
+            return True
+        except Exception as exc:  # noqa: BLE001 - reset is best effort
+            logger.error("Browser reset failed: %s", exc)
+            return False
+
+    async def _search_one_site_once(
+        self,
+        site: WebsiteConfig,
+        query: str,
+        category: str,
+        filters: SearchFilters | None,
+    ) -> list[Deal]:
         page = None
         started = time.perf_counter()
         self.health.record_search_start(site.name, site.adapter_class)
@@ -883,6 +952,17 @@ class PlaywrightSearcher:
                 site.name, False, 0, (time.perf_counter() - started) * 1000, blocked=True
             )
             return []
+        except PlaywrightError as e:
+            # TargetClosedError means the page/context/browser died mid-run.
+            # Re-raise so _search_one_site can retry on a fresh page/browser.
+            if "TargetClosedError" in type(e).__name__ or "has been closed" in str(e):
+                raise BrowserCrashError(f"{site.name}: {e}") from e
+            logger.exception(f"[{site.name}] Search error")
+            self._skipped_sites.append({"name": site.name, "reason": f"search failed: {type(e).__name__}: {e}"})
+            self.health.record_search_result(
+                site.name, False, 0, (time.perf_counter() - started) * 1000
+            )
+            return []
         except Exception as exc:
             logger.exception(f"[{site.name}] Search error")
             self._skipped_sites.append({"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"})
@@ -894,7 +974,10 @@ class PlaywrightSearcher:
             return deals
         finally:
             if page:
-                await page.close()
+                try:
+                    await page.close()
+                except Exception:
+                    pass
 
     @staticmethod
     def _diamond_research(payload: dict | None) -> dict:

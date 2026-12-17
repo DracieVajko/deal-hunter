@@ -159,26 +159,28 @@ class ChangeDetector:
             prompt=prompt,
             generated_at=utcnow_iso(),
         )
-
-        # Get current deals as dict keyed by URL
         current_by_url = {deal.url: deal for deal in current_deals}
+        previous_by_url: dict[str, dict] = {}
+        if previous_run_id and self.storage.get_run(previous_run_id):
+            previous_by_url = self._get_deals_for_run(previous_run_id)
+        self._compare_deals(
+            current_by_url, previous_by_url, report, price_drop_threshold
+        )
+        self._finalize_counts(report)
+        return report
+
+    @staticmethod
+    def _compare_deals(
+        current_by_url: dict,
+        previous_by_url: dict[str, dict],
+        report: RunChangeReport,
+        price_drop_threshold: float = 10.0,
+    ) -> None:
+        """Fill *report* with new/removed/price/condition/availability changes."""
         current_urls = set(current_by_url.keys())
-
-        # Get previous run deals
-        previous_by_url = {}
-        if previous_run_id:
-            prev_run = self.storage.get_run(previous_run_id)
-            if prev_run:
-                # Get deals from that run - we need to query price_history for that run
-                prev_urls = self._get_deals_for_run(previous_run_id)
-                for url, deal_data in prev_urls.items():
-                    previous_by_url[url] = deal_data
-
         previous_urls = set(previous_by_url.keys())
 
-        # Find new deals (in current but not in previous)
-        new_urls = current_urls - previous_urls
-        for url in new_urls:
+        for url in current_urls - previous_urls:
             deal = current_by_url[url]
             report.new_deals.append({
                 "url": deal.url,
@@ -188,9 +190,7 @@ class ChangeDetector:
                 "site_name": deal.site_name,
             })
 
-        # Find removed deals (in previous but not in current)
-        removed_urls = previous_urls - current_urls
-        for url in removed_urls:
+        for url in previous_urls - current_urls:
             deal = previous_by_url[url]
             report.removed_deals.append({
                 "url": deal["url"],
@@ -200,61 +200,56 @@ class ChangeDetector:
                 "site_name": deal["site_name"],
             })
 
-        # Compare existing deals for changes
-        common_urls = current_urls & previous_urls
-        for url in common_urls:
+        for url in current_urls & previous_urls:
             current = current_by_url[url]
             previous = previous_by_url[url]
+            old_price = float(previous["price_eur"])
+            if old_price > 0 and abs(current.price_eur - old_price) > 0.01:
+                change_pct = round((current.price_eur - old_price) / old_price * 100, 2)
+                is_drop = current.price_eur < old_price
+                if not (is_drop and abs(change_pct) < price_drop_threshold):
+                    report.price_changes.append({
+                        "url": url,
+                        "title": current.title,
+                        "site_name": current.site_name,
+                        "old_price": old_price,
+                        "new_price": current.price_eur,
+                        "change_pct": change_pct,
+                    })
 
-            # Price change
-            if abs(current.price_eur - previous["price_eur"]) > 0.01:
-                price_change = {
-                    "url": url,
-                    "title": current.title,
-                    "site_name": current.site_name,
-                    "old_price": previous["price_eur"],
-                    "new_price": current.price_eur,
-                    "change_pct": round(((current.price_eur - previous["price_eur"]) / previous["price_eur"]) * 100, 2),
-                }
-                is_drop = current.price_eur < previous["price_eur"]
-                if is_drop and abs(price_change["change_pct"]) < price_drop_threshold:
-                    pass
-                else:
-                    report.price_changes.append(price_change)
-                    if is_drop:
-                        report.price_drop_count += 1
-                    else:
-                        report.price_increase_count += 1
-
-            # Condition change
-            if current.condition != previous.get("condition", ""):
+            old_condition = previous.get("condition", "unknown")
+            if current.condition != old_condition:
                 report.condition_changes.append({
                     "url": url,
                     "title": current.title,
                     "site_name": current.site_name,
-                    "old_condition": previous.get("condition", "unknown"),
+                    "old_condition": old_condition,
                     "new_condition": current.condition,
                 })
 
-            # Availability change
-            if getattr(current, "availability", "unknown") != previous.get("availability", "unknown"):
+            old_availability = previous.get("availability", "unknown")
+            new_availability = getattr(current, "availability", "unknown")
+            if new_availability != old_availability:
                 report.availability_changes.append({
                     "url": url,
                     "title": current.title,
                     "site_name": current.site_name,
-                    "old_availability": previous.get("availability", "unknown"),
-                    "new_availability": getattr(current, "availability", "unknown"),
+                    "old_availability": old_availability,
+                    "new_availability": new_availability,
                 })
 
-        # Update summary counts
+    @staticmethod
+    def _finalize_counts(report: RunChangeReport) -> None:
         report.new_count = len(report.new_deals)
         report.removed_count = len(report.removed_deals)
-        report.price_drop_count = sum(1 for c in report.price_changes if c["change_pct"] < 0)
-        report.price_increase_count = sum(1 for c in report.price_changes if c["change_pct"] > 0)
+        report.price_drop_count = sum(
+            1 for c in report.price_changes if c["change_pct"] < 0
+        )
+        report.price_increase_count = sum(
+            1 for c in report.price_changes if c["change_pct"] > 0
+        )
         report.condition_change_count = len(report.condition_changes)
         report.availability_change_count = len(report.availability_changes)
-
-        return report
 
     def _get_deals_for_run(self, run_id: str) -> dict[str, dict]:
         """Get all deals associated with a specific run from price_history."""
@@ -268,7 +263,6 @@ class ChangeDetector:
             WHERE ph.run_id = ?
         """, (run_id,)).fetchall()
 
-        # Deduplicate by URL (keep latest)
         result: dict[str, dict] = {}
         for row in rows:
             url = row["url"]
@@ -290,77 +284,18 @@ class ChangeDetector:
             prompt=prompt,
             generated_at=utcnow_iso(),
         )
-
         current_by_url = {deal.url: deal for deal in current_deals}
-        previous_by_url = {deal.url: deal for deal in (previous_deals or [])}
-
-        current_urls = set(current_by_url.keys())
-        previous_urls = set(previous_by_url.keys())
-
-        # New deals
-        for url in current_urls - previous_urls:
-            deal = current_by_url[url]
-            report.new_deals.append({
+        previous_by_url = {
+            deal.url: {
                 "url": deal.url,
                 "title": deal.title,
                 "price_eur": deal.price_eur,
                 "condition": deal.condition,
+                "availability": getattr(deal, "availability", "unknown"),
                 "site_name": deal.site_name,
-            })
-
-        # Removed deals
-        for url in previous_urls - current_urls:
-            deal = previous_by_url[url]
-            report.removed_deals.append({
-                "url": deal.url,
-                "title": deal.title,
-                "price_eur": deal.price_eur,
-                "condition": deal.condition,
-                "site_name": deal.site_name,
-            })
-
-        # Price/condition changes
-        for url in current_urls & previous_urls:
-            current = current_by_url[url]
-            previous = previous_by_url[url]
-
-            if abs(current.price_eur - previous.price_eur) > 0.01:
-                report.price_changes.append({
-                    "url": url,
-                    "title": current.title,
-                    "site_name": current.site_name,
-                    "old_price": previous.price_eur,
-                    "new_price": current.price_eur,
-                    "change_pct": round(((current.price_eur - previous.price_eur) / previous.price_eur) * 100, 2),
-                })
-                if current.price_eur < previous.price_eur:
-                    report.price_drop_count += 1
-                else:
-                    report.price_increase_count += 1
-
-            if current.condition != previous.condition:
-                report.condition_changes.append({
-                    "url": url,
-                    "title": current.title,
-                    "site_name": current.site_name,
-                    "old_condition": previous.condition,
-                    "new_condition": current.condition,
-                })
-
-            if getattr(current, "availability", "unknown") != getattr(previous, "availability", "unknown"):
-                report.availability_changes.append({
-                    "url": url,
-                    "title": current.title,
-                    "site_name": current.site_name,
-                    "old_availability": getattr(previous, "availability", "unknown"),
-                    "new_availability": getattr(current, "availability", "unknown"),
-                })
-
-        report.new_count = len(report.new_deals)
-        report.removed_count = len(report.removed_deals)
-        report.price_drop_count = sum(1 for c in report.price_changes if c["change_pct"] < 0)
-        report.price_increase_count = sum(1 for c in report.price_changes if c["change_pct"] > 0)
-        report.condition_change_count = len(report.condition_changes)
-        report.availability_change_count = len(report.availability_changes)
-
+            }
+            for deal in (previous_deals or [])
+        }
+        self._compare_deals(current_by_url, previous_by_url, report)
+        self._finalize_counts(report)
         return report

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from playwright.async_api import ElementHandle
+from playwright.async_api import Error as PlaywrightError
 
 logger = logging.getLogger(__name__)
 
@@ -46,23 +47,27 @@ DEFAULT_SELECTORS = {
 
 async def _extract_text(element: ElementHandle, selector: str) -> str:
     """Extract text content from the first element matching selector."""
+    if not selector:
+        return ""
     try:
         sub = await element.query_selector(selector)
         if sub:
             return (await sub.inner_text() or "").strip()
-    except Exception:
-        pass
+    except PlaywrightError as exc:
+        logger.debug("Text extraction failed for selector %r: %s", selector, exc)
     return ""
 
 
 async def _extract_attr(element: ElementHandle, selector: str, attr: str) -> str | None:
     """Extract an attribute from the first element matching selector."""
+    if not selector:
+        return None
     try:
         sub = await element.query_selector(selector)
         if sub:
             return await sub.get_attribute(attr)
-    except Exception:
-        pass
+    except PlaywrightError as exc:
+        logger.debug("Attribute extraction failed for selector %r (%s): %s", selector, attr, exc)
     return None
 
 

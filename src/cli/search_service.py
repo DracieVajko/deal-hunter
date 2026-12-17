@@ -145,7 +145,7 @@ async def _price_alerts(storage: StorageManager) -> list[dict]:
             }
             for a in objects
         ]
-    except (AttributeError, ImportError) as exc:
+    except Exception as exc:  # noqa: BLE001 - best-effort stage must not lose the run
         logger.warning("Price tracking unavailable: %s", exc)
     return alerts
 
@@ -157,7 +157,7 @@ async def _evaluate_alert_rules(config: AppConfig, storage: StorageManager) -> N
 
         engine = AlertRuleEngine(storage, build_notification_manager(config))
         await engine.evaluate_rules()
-    except (AttributeError, ImportError) as exc:
+    except Exception as exc:  # noqa: BLE001 - best-effort stage must not lose the run
         logger.warning("Alert rules unavailable: %s", exc)
 
 

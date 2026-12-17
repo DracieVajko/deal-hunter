@@ -1,5 +1,9 @@
 # Deal Hunter (Rust)
 
+> Scope: this workspace owns the standalone binaries (CLI, MCP, plugin host).
+> The canonical search engine lives in Python under `../src/`; see
+> `../ARCHITECTURE.md` for ownership and parity rules.
+
 A lightweight, multi-marketplace deal finder written in Rust. Describe what you
 want in plain language and it configures the search itself, fetches real
 listings, filters and ranks them, and shows the results inline (CLI, MCP tool or

@@ -5,6 +5,13 @@ deals across multiple online marketplaces in Slovakia, Czechia, and
 international sites. It searches, judges, ranks and reports second-hand
 listings so you do not have to browse dozens of shops by hand.
 
+## Architecture ownership
+
+The Python engine in [`src/`](src/) is the canonical search implementation.
+The Rust workspace in [`rust/`](rust/) is the delivery layer for the standalone
+CLI/MCP binaries and the Cindy plugin host; see
+[`ARCHITECTURE.md`](ARCHITECTURE.md) for the parity and retirement plan.
+
 ## Rust implementation
 
 The project also ships a self-contained Rust implementation in [`rust/`](rust/README.md):

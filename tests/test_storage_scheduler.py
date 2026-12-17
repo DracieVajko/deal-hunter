@@ -23,19 +23,23 @@ def storage():
 
 
 def _job(storage, job_id="job-1", prompt="test prompt", enabled=True, next_run_at=None):
+    from src.storage.records import ScheduledJobRecord
+
     storage.save_scheduled_job(
-        job_id=job_id,
-        prompt=prompt,
-        condition="new",
-        category="electronics",
-        mode="watchdog",
-        trigger="every",
-        trigger_value="60",
-        every_unit="minutes",
-        repeats=None,
-        max_runs=0,
-        enabled=enabled,
-        next_run_at=next_run_at,
+        ScheduledJobRecord(
+            job_id=job_id,
+            prompt=prompt,
+            condition="new",
+            category="electronics",
+            mode="watchdog",
+            trigger="every",
+            trigger_value="60",
+            every_unit="minutes",
+            repeats=None,
+            max_runs=0,
+            enabled=enabled,
+            next_run_at=next_run_at,
+        )
     )
 
 
@@ -68,7 +72,7 @@ def test_list_scheduled_jobs(storage):
 
 
 def test_due_scheduled_jobs(storage, monkeypatch):
-    import src.storage.manager as m
+    import src.storage.stores.schedule_store as m
 
     now = "2026-11-09T08:00:00+00:00"
     monkeypatch.setattr(m, "utcnow_iso", lambda: now)

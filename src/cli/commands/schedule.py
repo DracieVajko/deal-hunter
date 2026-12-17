@@ -108,20 +108,24 @@ def schedule_add(
     next_run = compute_next_run(
         trigger, trigger_value, now, unit=every_unit, tz=local_timezone()
     )
+    from src.storage.records import ScheduledJobRecord
+
     storage.save_scheduled_job(
-        job_id=job_id,
-        prompt=prompt,
-        condition=condition,
-        category=category,
-        mode=mode,
-        trigger=trigger,
-        trigger_value=trigger_value,
-        every_unit=every_unit,
-        repeats=repeats,
-        max_runs=0 if mode == "watchdog" else 1,
-        enabled=True,
-        next_run_at=next_run,
-        priority=priority,
+        ScheduledJobRecord(
+            job_id=job_id,
+            prompt=prompt,
+            condition=condition,
+            category=category,
+            mode=mode,
+            trigger=trigger,
+            trigger_value=trigger_value,
+            every_unit=every_unit,
+            repeats=repeats,
+            max_runs=0 if mode == "watchdog" else 1,
+            enabled=True,
+            next_run_at=next_run,
+            priority=priority,
+        )
     )
     typer.echo(f"Pridaná úloha {job_id}: {prompt!r}  (režim={mode}, spustenie {next_run})")
 

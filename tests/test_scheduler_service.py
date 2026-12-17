@@ -66,12 +66,16 @@ def _add_job(storage, job_id, prompt="x", mode="once", trigger="asap",
              trigger_value=None, unit="minutes", repeats=None,
              next_run_at="2026-11-09T08:00:00+00:00", enabled=True,
              condition="any", category="any"):
+    from src.storage.records import ScheduledJobRecord
+
     storage.save_scheduled_job(
-        job_id=job_id, prompt=prompt, condition=condition, category=category,
-        mode=mode, trigger=trigger, trigger_value=trigger_value,
-        every_unit=unit, repeats=repeats,
-        max_runs=0 if mode == "watchdog" else 1,
-        enabled=enabled, next_run_at=next_run_at,
+        ScheduledJobRecord(
+            job_id=job_id, prompt=prompt, condition=condition, category=category,
+            mode=mode, trigger=trigger, trigger_value=trigger_value,
+            every_unit=unit, repeats=repeats,
+            max_runs=0 if mode == "watchdog" else 1,
+            enabled=enabled, next_run_at=next_run_at,
+        )
     )
 
 

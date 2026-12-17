@@ -689,7 +689,7 @@ class LLMClient:
             else:
                 logger.warning(f"Cloud API ({api.provider}) skipped: no API key in env {api.api_key_env}")
 
-        logger.error("All LLM providers failed, falling back to prompt as search query")
+        logger.error("All LLM providers failed; returning an empty reply")
         # Return an empty string rather than the user prompt. Downstream callers
         # (chat_json, judge_results, rank_results, ...) must not mistake the
         # echoed prompt for a model reply, or they will parse garbage verdicts.

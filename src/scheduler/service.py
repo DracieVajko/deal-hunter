@@ -34,9 +34,10 @@ from src.utils.time import local_timezone, utcnow_iso
 
 logger = logging.getLogger(__name__)
 
-# A searcher factory is an async context manager returning an object with
-# an async ``search(prompt, condition, category) -> list[Deal]`` method.
-SearcherFactory = Callable[[], Any]
+# A searcher factory receives the per-job ``local_policy`` override (or None)
+# and returns an async context manager with an async
+# ``search(prompt, condition, category) -> list[Deal]`` method.
+SearcherFactory = Callable[[str | None], Any]
 
 
 class SchedulerService:
@@ -193,19 +194,12 @@ class SchedulerService:
         error = ""
 
         llm_client = None
-        # Honour per-job priority: priority jobs unload foreign models and
-        # take the slot; normal jobs wait for a quiet window, then fall
-        # back to cloud APIs if LM Studio stays busy.
+        # Honour per-job priority: priority jobs force local models (unload
+        # foreign ones and take the slot); normal jobs follow config/default.
         priority = getattr(job, "priority", "normal")
-        import os
-
-        old_policy = os.environ.get("ADS_LOCAL_POLICY")
-        if priority == "priority":
-            os.environ["ADS_LOCAL_POLICY"] = "force"
-        else:
-            os.environ.pop("ADS_LOCAL_POLICY", None)
+        local_policy = "force" if priority == "priority" else None
         try:
-            async with self.make_searcher() as searcher:
+            async with self.make_searcher(local_policy) as searcher:
                 llm_client = getattr(searcher, "llm", None)
                 deals = await asyncio.wait_for(
                     searcher.search(job.prompt, job.condition, job.category),
@@ -225,12 +219,6 @@ class SchedulerService:
             error = str(exc)
             logger.exception("Scheduled job %s failed", job.id)
         finally:
-            import os
-
-            if old_policy is None:
-                os.environ.pop("ADS_LOCAL_POLICY", None)
-            else:
-                os.environ["ADS_LOCAL_POLICY"] = old_policy
             if llm_client is not None and self.release_after_job:
                 try:
                     await llm_client.release_models()

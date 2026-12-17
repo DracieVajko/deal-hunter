@@ -80,7 +80,7 @@ async def test_service_runs_due_job_and_records(storage, file_dirs):
     counter = {"current": 0, "peak": 0}
     _add_job(storage, "j1", prompt="dji drone", next_run_at="2026-11-09T08:00:00+00:00")
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return FakeSearcher([{"url": "u1", "title": "DJI", "price_eur": 100.0}], counter)
 
     svc = SchedulerService(storage, make_searcher, **file_dirs, poll_interval=0.05)
@@ -110,7 +110,7 @@ async def test_service_exits_when_idle_after_draining(storage, file_dirs):
     counter = {"current": 0, "peak": 0}
     _add_job(storage, "j1", prompt="dji drone", next_run_at="2026-11-09T08:00:00+00:00")
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return FakeSearcher([], counter)
 
     svc = SchedulerService(storage, make_searcher, **file_dirs, poll_interval=0.02)
@@ -131,7 +131,7 @@ async def test_service_job_timeout_marks_failed(storage, file_dirs):
             await asyncio.sleep(10)
             return []
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return SlowSearcher([], counter)
 
     svc = SchedulerService(
@@ -156,7 +156,7 @@ async def test_service_serial_execution_no_overlap(storage, file_dirs):
     _add_job(storage, "j1", prompt="prvy", next_run_at=now)
     _add_job(storage, "j2", prompt="druhy", next_run_at=now)
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return FakeSearcher([], counter)
 
     svc = SchedulerService(storage, make_searcher, **file_dirs, poll_interval=0.05)
@@ -181,7 +181,7 @@ async def test_service_watchdog_reschedules(storage, file_dirs):
              trigger="every", trigger_value="10", unit="minutes",
              next_run_at="2026-11-09T08:00:00+00:00")
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return FakeSearcher([], {"current": 0, "peak": 0})
 
     svc = SchedulerService(storage, make_searcher, **file_dirs, poll_interval=0.05)
@@ -215,7 +215,7 @@ async def test_service_skips_disabled_and_not_due(storage, file_dirs):
     future = (datetime.now(timezone.utc) + timedelta(days=365)).isoformat()
     _add_job(storage, "j2", prompt="future", next_run_at=future)  # not due
 
-    def make_searcher():
+    def make_searcher(local_policy=None):
         return FakeSearcher([], {"current": 0, "peak": 0})
 
     svc = SchedulerService(storage, make_searcher, **file_dirs, poll_interval=0.05)

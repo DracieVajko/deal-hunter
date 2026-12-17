@@ -100,7 +100,7 @@ async def test_single_file_runs_once_then_skips(tmp_path):
     try:
         svc = SchedulerService(
             store,
-            lambda: FakeSearcher([], counter),
+            lambda local_policy=None: FakeSearcher([], counter),
             poll_interval=0.01,
             single_dir=single,
             watchdog_dir=watchdog,
@@ -112,7 +112,7 @@ async def test_single_file_runs_once_then_skips(tmp_path):
 
         svc2 = SchedulerService(
             store,
-            lambda: FakeSearcher([], counter),
+            lambda local_policy=None: FakeSearcher([], counter),
             poll_interval=0.01,
             single_dir=single,
             watchdog_dir=watchdog,
@@ -134,7 +134,7 @@ async def test_watchdog_file_runs_once_per_day(tmp_path):
     try:
         svc = SchedulerService(
             store,
-            lambda: FakeSearcher([], counter),
+            lambda local_policy=None: FakeSearcher([], counter),
             poll_interval=0.01,
             single_dir=single,
             watchdog_dir=watchdog,
@@ -146,7 +146,7 @@ async def test_watchdog_file_runs_once_per_day(tmp_path):
 
         svc2 = SchedulerService(
             store,
-            lambda: FakeSearcher([], counter),
+            lambda local_policy=None: FakeSearcher([], counter),
             poll_interval=0.01,
             single_dir=single,
             watchdog_dir=watchdog,

@@ -204,9 +204,12 @@ def _content_from_gemini(payload: dict) -> str:
 
 
 class LLMClient:
-    def __init__(self, config):
+    def __init__(self, config, local_policy: str | None = None):
         self.config = config
         self.llm_config = config.llm
+        # Explicit per-caller local-coordination policy (e.g. scheduler priority
+        # jobs); overrides config/env without touching process-wide state.
+        self._local_policy_override = local_policy
         self._apply_env_overrides()
         self._breaker = LocalCircuitBreaker(
             cooldown=float(os.environ.get("ADS_LOCAL_BREAKER_COOLDOWN", "300")),
@@ -288,7 +291,10 @@ class LLMClient:
                 logger.warning("Preload failed for %s: %s", model.model, exc)
     def _build_coordinator(self):
         """Create the local-backend coordinator from config (or env overrides)."""
-        policy = os.environ.get("ADS_LOCAL_POLICY")
+        if self._local_policy_override:
+            policy = self._local_policy_override.strip().lower()
+        else:
+            policy = os.environ.get("ADS_LOCAL_POLICY")
         coord = getattr(self.llm_config, "local_coordination", None)
         if policy:
             policy = policy.strip().lower()

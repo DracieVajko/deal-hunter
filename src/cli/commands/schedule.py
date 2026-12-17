@@ -325,13 +325,13 @@ def schedule_service(
         root.addHandler(handler)
         root.setLevel(logging.INFO)
 
-    def make_searcher():
+    def make_searcher(local_policy: str | None = None):
         from src.browser.manager import BrowserManager
         from src.llm.client import LLMClient
         from src.searcher.playwright_searcher import PlaywrightSearcher
 
         config = load_config()
-        llm = LLMClient(config)
+        llm = LLMClient(config, local_policy=local_policy)
         browser_mgr = BrowserManager(config)
         return PlaywrightSearcher(config, llm, storage, browser_mgr)
 

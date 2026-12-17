@@ -140,7 +140,10 @@ class LocalModelMonitor:
             return False, "monitor policy 'never'"
 
         if self.config.policy == "force":
-            await self._load(model_key, backend)
+            ok = await self._load(model_key, backend)
+            if not ok:
+                return False, f"failed to load {model_key}"
+            self._loaded_ours.add(model_key)
             return True, "policy 'force'"
 
         # Already loaded?

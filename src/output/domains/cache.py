@@ -17,6 +17,7 @@ import yaml
 from src.output.domains.base import DomainProfile
 from src.output.domains.registry import DOMAIN_REGISTRY
 from src.text.normalize import fold
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -64,9 +65,9 @@ def save_draft(proposal, example_title: str, directory: Path) -> Path:
         "key_specs": list(proposal.key_specs),
         "examples": examples,
     }
-    path.write_text(
+    write_text_atomic(
+        path,
         yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
-        encoding="utf-8",
     )
     return path
 

@@ -28,6 +28,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -77,9 +78,9 @@ def is_done(path: Path) -> bool:
 
 def mark_done(path: Path, run_id: str) -> None:
     """Record that a single job completed successfully."""
-    done_marker(path).write_text(
+    write_text_atomic(
+        done_marker(path),
         json.dumps({"run_id": run_id, "completed_at": datetime.now().isoformat()}),
-        encoding="utf-8",
     )
 
 
@@ -97,7 +98,8 @@ def ran_today(path: Path) -> bool:
 
 def mark_watchdog_run(path: Path, run_id: str) -> None:
     """Record today's watchdog run so a manual restart does not repeat it."""
-    state_file(path).write_text(
+    write_text_atomic(
+        state_file(path),
         json.dumps(
             {
                 "run_id": run_id,
@@ -105,7 +107,6 @@ def mark_watchdog_run(path: Path, run_id: str) -> None:
                 "completed_at": datetime.now().isoformat(),
             }
         ),
-        encoding="utf-8",
     )
 
 

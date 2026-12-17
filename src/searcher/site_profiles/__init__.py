@@ -15,6 +15,7 @@ from urllib.parse import urlparse, urlunparse
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -256,8 +257,8 @@ def save_profile(profile: SiteProfile, directory: Path | None = None) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = profile.model_dump(mode="json", exclude_none=True)
     clean = sanitize_profile_data(data)
-    path.write_text(
+    write_text_atomic(
+        path,
         yaml.safe_dump(clean, sort_keys=False, allow_unicode=True),
-        encoding="utf-8",
     )
     return path

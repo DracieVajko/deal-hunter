@@ -11,6 +11,7 @@ from typing import Optional
 from src.domain.deal import Deal
 from src.notifications import NotificationManager
 from src.storage.manager import StorageManager
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -145,7 +146,7 @@ class WatchlistManager:
         }
 
         try:
-            path.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+            write_text_atomic(path, json.dumps(data, indent=2, ensure_ascii=False))
             return True
         except Exception as e:
             logger.error(f"Failed to save watchlist: {e}")

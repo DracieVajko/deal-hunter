@@ -48,6 +48,7 @@ from src.scheduler.queue import RunQueue
 from src.scheduler.service import SchedulerService
 from src.storage.manager import StorageManager
 from src.utils.time import local_timezone
+from src.utils.fileio import write_text_atomic
 
 schedule_app = typer.Typer(
     help="Plánované vyhľadávanie (systemový monitor / price watchdog)."
@@ -243,7 +244,7 @@ def schedule_new(
         "---\n"
         f"{prompt or 'Popis produktu, rozpocet, stav a preferovane obchody.'}\n"
     )
-    path.write_text(body, encoding="utf-8")
+    write_text_atomic(path, body)
     typer.echo(f"Vytvorené: {path}")
 
 

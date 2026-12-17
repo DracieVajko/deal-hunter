@@ -8,6 +8,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -114,8 +115,7 @@ class SelectorHealthTracker:
             site_dict["last_search"] = site.last_search.isoformat() if site.last_search else None
             data[site_name] = site_dict
         try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(data, f, indent=2, default=str)
+            write_text_atomic(path, json.dumps(data, indent=2, default=str))
         except Exception as e:
             logger.error(f"Failed to save selector health: {e}")
     

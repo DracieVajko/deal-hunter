@@ -12,6 +12,7 @@ import json
 import logging
 import time
 from pathlib import Path
+from src.utils.fileio import write_text_atomic
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +54,7 @@ class LLMCache:
         path = self.cache_dir / f"{key}.json"
         data = {"ts": time.time(), "provider": provider, "model": model, "response": response}
         try:
-            path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            write_text_atomic(path, json.dumps(data, ensure_ascii=False))
         except OSError as exc:
             logger.debug("Failed to write cache entry %s: %s", key, exc)
 

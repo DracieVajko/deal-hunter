@@ -181,7 +181,7 @@ def watchlist_check():
         db_storage = SM(config.storage.db_path)
         wl_manager = WatchlistManager(db_storage, NotificationManager())
         browser = BrowserManager(config)
-        async with PlaywrightSearcher(config, MockLLMClient(config), db_storage, browser) as searcher:  # type: ignore[arg-type]
+        async with PlaywrightSearcher(config, MockLLMClient(config), db_storage, browser) as searcher:  # type: ignore[arg-type]  # MockLLMClient duck-types the LLMClient methods the searcher calls
             await wl_manager.check_prices(searcher, None)
 
     typer.echo("🔍 Checking watchlist prices...")

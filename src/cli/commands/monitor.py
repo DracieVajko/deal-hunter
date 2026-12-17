@@ -135,7 +135,9 @@ async def _monitor_async(
                 price_tracker.record_sighting(deal, run_id)
 
             # Generate change report
-            report = change_detector.generate_run_report(run_id, prompt, deals, previous_run_id)
+            report = change_detector.generate_run_report(
+                run_id, prompt, deals, previous_run_id, price_drop_threshold
+            )
 
             # Update run record
             storage.complete_run(run_id, len(deals), report.new_count, "completed")

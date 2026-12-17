@@ -146,8 +146,13 @@ class ChangeDetector:
         prompt: str,
         current_deals: list,
         previous_run_id: str | None = None,
+        price_drop_threshold: float = 10.0,
     ) -> RunChangeReport:
-        """Compare current run vs previous run and generate report."""
+        """Compare current run vs previous run and generate report.
+
+        Price drops smaller than *price_drop_threshold* percent are ignored;
+        increases are always reported.
+        """
         report = RunChangeReport(
             current_run_id=current_run_id,
             previous_run_id=previous_run_id,
@@ -211,11 +216,15 @@ class ChangeDetector:
                     "new_price": current.price_eur,
                     "change_pct": round(((current.price_eur - previous["price_eur"]) / previous["price_eur"]) * 100, 2),
                 }
-                report.price_changes.append(price_change)
-                if current.price_eur < previous["price_eur"]:
-                    report.price_drop_count += 1
+                is_drop = current.price_eur < previous["price_eur"]
+                if is_drop and abs(price_change["change_pct"]) < price_drop_threshold:
+                    pass
                 else:
-                    report.price_increase_count += 1
+                    report.price_changes.append(price_change)
+                    if is_drop:
+                        report.price_drop_count += 1
+                    else:
+                        report.price_increase_count += 1
 
             # Condition change
             if current.condition != previous.get("condition", ""):

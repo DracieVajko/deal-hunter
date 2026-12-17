@@ -10,7 +10,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.pricing import build_price_quote, extract_price_signals
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError
+from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -153,77 +153,74 @@ class EbayAdapter(BaseAdapter):
             await asyncio.sleep(2)
         return []
 
+    @safe_extract
     async def extract_deal(self, page: Page, element) -> Deal | None:
-        try:
-            title_el = (
-                await element.query_selector(".s-card__title")
-                or await element.query_selector(".s-item__title")
-                or await element.query_selector("h3")
-            )
-            price_el = (
-                await element.query_selector(".s-card__price")
-                or await element.query_selector(".s-item__price")
-            )
-            link_el = await element.query_selector('a[href*="/itm/"]')
-            subtitle_el = (
-                await element.query_selector(".s-card__subtitle")
-                or await element.query_selector(".s-item__subtitle")
-            )
+        title_el = (
+            await element.query_selector(".s-card__title")
+            or await element.query_selector(".s-item__title")
+            or await element.query_selector("h3")
+        )
+        price_el = (
+            await element.query_selector(".s-card__price")
+            or await element.query_selector(".s-item__price")
+        )
+        link_el = await element.query_selector('a[href*="/itm/"]')
+        subtitle_el = (
+            await element.query_selector(".s-card__subtitle")
+            or await element.query_selector(".s-item__subtitle")
+        )
 
-            if not title_el or not price_el or not link_el:
-                return None
-
-            title = " ".join((await title_el.inner_text()).split())
-            url = await link_el.get_attribute("href")
-            if not title or not url or "/itm/" not in url:
-                return None
-            # Drop "Shop on eBay" placeholder / sponsored tiles.
-            if title.lower().startswith("shop on ebay"):
-                return None
-
-            parsed = self.parse_price_with_currency(await price_el.inner_text())
-            if parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
-
-            subtitle = " ".join((await subtitle_el.inner_text()).split()) if subtitle_el else ""
-            condition = self._detect_condition(f"{title} {subtitle}")
-            full_text = " ".join((await element.inner_text()).split())
-            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
-
-            return Deal(
-                url=url.split("?")[0],
-                title=title,
-                price_eur=price_eur,
-                condition=condition,
-                category="electronics",
-                site_name=self.name,
-                metadata={
-                    "source": "ebay",
-                    "subtitle": subtitle[:120],
-                    "original_price": original_price,
-                    "original_currency": original_currency,
-                    "card_text": full_text[:2000],
-                },
-                original_price=original_price,
-                original_currency=original_currency,
-                price_quote=build_price_quote(
-                    price_eur,
-                    kind=signals.kind,
-                    shipping=signals.shipping,
-                    bundle=signals.bundle,
-                    price_from=signals.price_from,
-                    price_max_eur=signals.price_max_eur,
-                    regular_price_eur=signals.regular_price_eur,
-                    evidence=signals.evidence,
-                    source="regex",
-                    confidence=signals.confidence,
-                    warnings=signals.warnings,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as e:
-            logger.debug(f"[{self.name}] Extract error: {e}")
+        if not title_el or not price_el or not link_el:
             return None
+
+        title = " ".join((await title_el.inner_text()).split())
+        url = await link_el.get_attribute("href")
+        if not title or not url or "/itm/" not in url:
+            return None
+        # Drop "Shop on eBay" placeholder / sponsored tiles.
+        if title.lower().startswith("shop on ebay"):
+            return None
+
+        parsed = self.parse_price_with_currency(await price_el.inner_text())
+        if parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
+
+        subtitle = " ".join((await subtitle_el.inner_text()).split()) if subtitle_el else ""
+        condition = self._detect_condition(f"{title} {subtitle}")
+        full_text = " ".join((await element.inner_text()).split())
+        signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
+
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition=condition,
+            category="electronics",
+            site_name=self.name,
+            metadata={
+                "source": "ebay",
+                "subtitle": subtitle[:120],
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=build_price_quote(
+                price_eur,
+                kind=signals.kind,
+                shipping=signals.shipping,
+                bundle=signals.bundle,
+                price_from=signals.price_from,
+                price_max_eur=signals.price_max_eur,
+                regular_price_eur=signals.regular_price_eur,
+                evidence=signals.evidence,
+                source="regex",
+                confidence=signals.confidence,
+                warnings=signals.warnings,
+            ),
+        )
 
     @staticmethod
     def _detect_condition(text: str) -> str:

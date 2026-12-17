@@ -8,7 +8,7 @@ from playwright.async_api import Page
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError
+from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
 from src.searcher.pricing import extract_price_signals
 
 logger = logging.getLogger(__name__)
@@ -72,57 +72,54 @@ class BackMarketAdapter(BaseAdapter):
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/sk-sk/search?q={quote_plus(query)}"
 
+    @safe_extract
     async def extract_deal(self, page: Page, element) -> Deal | None:
-        try:
-            title_el = (
-                await element.query_selector('[data-testid="product-title"]')
-                or await element.query_selector("h2, h3")
-            )
-            price_el = (
-                await element.query_selector('[data-testid="product-price"]')
-                or await element.query_selector('[data-qa="product-price"]')
-            )
-            link_el = await element.query_selector('a[href*="/p/"]') or await element.query_selector("a")
+        title_el = (
+            await element.query_selector('[data-testid="product-title"]')
+            or await element.query_selector("h2, h3")
+        )
+        price_el = (
+            await element.query_selector('[data-testid="product-price"]')
+            or await element.query_selector('[data-qa="product-price"]')
+        )
+        link_el = await element.query_selector('a[href*="/p/"]') or await element.query_selector("a")
 
-            if not title_el or not price_el or not link_el:
-                return None
+        if not title_el or not price_el or not link_el:
+            return None
 
-            title = " ".join((await title_el.inner_text()).split())
-            parsed = self.parse_price_with_currency(await price_el.inner_text())
-            if not title or parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
+        title = " ".join((await title_el.inner_text()).split())
+        parsed = self.parse_price_with_currency(await price_el.inner_text())
+        if not title or parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
 
-            url = await link_el.get_attribute("href")
-            if not url:
-                return None
-            if not url.startswith("http"):
-                url = f"{self.base_url}{url}"
+        url = await link_el.get_attribute("href")
+        if not url:
+            return None
+        if not url.startswith("http"):
+            url = f"{self.base_url}{url}"
 
-            full_text = " ".join((await element.inner_text()).split())
+        full_text = " ".join((await element.inner_text()).split())
 
-            return Deal(
-                url=url.split("?")[0],
-                title=title,
-                price_eur=price_eur,
-                condition="refurbished",
-                category="electronics",
-                site_name=self.name,
-                metadata={
-                    "source": "backmarket",
-                    "original_price": original_price,
-                    "original_currency": original_currency,
-                    "card_text": full_text[:2000],
-                },
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition="refurbished",
+            category="electronics",
+            site_name=self.name,
+            metadata={
+                "source": "backmarket",
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=self.build_price_quote_from_card(
+                price_eur,
                 original_price=original_price,
                 original_currency=original_currency,
-                price_quote=self.build_price_quote_from_card(
-                    price_eur,
-                    original_price=original_price,
-                    original_currency=original_currency,
-                    card_text=full_text,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as e:
-            logger.debug(f"[{self.name}] Extract error: {e}")
-            return None
+                card_text=full_text,
+            ),
+        )

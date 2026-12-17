@@ -9,7 +9,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.pricing import build_price_quote, extract_price_signals
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError
+from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -71,82 +71,79 @@ class AlzaAdapter(BaseAdapter):
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/search.htm?exps={quote_plus(query)}"
 
+    @safe_extract
     async def extract_deal(self, page: Page, element) -> Deal | None:
-        try:
-            name_el = await element.query_selector(".name")
-            price_el = await element.query_selector(".price")
-            link_el = await element.query_selector(".browsinglink") or await element.query_selector("a")
+        name_el = await element.query_selector(".name")
+        price_el = await element.query_selector(".price")
+        link_el = await element.query_selector(".browsinglink") or await element.query_selector("a")
 
-            if not name_el or not price_el or not link_el:
-                return None
-
-            title = " ".join((await name_el.inner_text()).split())
-            parsed = self.parse_price_with_currency(await price_el.inner_text())
-            if not title or parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
-
-            url = await link_el.get_attribute("href")
-            if not url:
-                return None
-            if not url.startswith("http"):
-                url = f"{self.base_url}{url}"
-
-            # Alza flags open-box with an "almost new" data attribute.
-            almost_new = (await element.get_attribute("data-almostnew") or "").lower()
-            full_text = " ".join((await element.inner_text()).split())
-            text = full_text.lower()
-            condition = "open_box" if almost_new == "true" or "rozbalen" in text else "new"
-
-            description_el = await element.query_selector(".Description")
-            description = (
-                " ".join((await description_el.inner_text()).split())
-                if description_el
-                else ""
-            )
-            rating_el = await element.query_selector(".star-rating-block__value")
-            rating = (await rating_el.inner_text()).strip() if rating_el else ""
-            reviews_el = await element.query_selector(".star-rating-block__count")
-            reviews = (
-                (await reviews_el.inner_text()).strip().rstrip("\u00d7x")
-                if reviews_el
-                else ""
-            )
-
-            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
-            return Deal(
-                url=url.split("?")[0],
-                title=title,
-                price_eur=price_eur,
-                condition=condition,
-                category="electronics",
-                site_name=self.name,
-                metadata={
-                    "source": "alza",
-                    "code": await element.get_attribute("data-code") or "",
-                    "description": description,
-                    "rating": rating,
-                    "reviews": reviews,
-                    "original_price": original_price,
-                    "original_currency": original_currency,
-                    "card_text": full_text[:2000],
-                },
-                original_price=original_price,
-                original_currency=original_currency,
-                price_quote=build_price_quote(
-                    price_eur,
-                    kind=signals.kind,
-                    shipping=signals.shipping,
-                    bundle=signals.bundle,
-                    price_from=signals.price_from,
-                    price_max_eur=signals.price_max_eur,
-                    regular_price_eur=signals.regular_price_eur,
-                    evidence=signals.evidence,
-                    source="regex",
-                    confidence=signals.confidence,
-                    warnings=signals.warnings,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as e:
-            logger.debug(f"[{self.name}] Extract error: {e}")
+        if not name_el or not price_el or not link_el:
             return None
+
+        title = " ".join((await name_el.inner_text()).split())
+        parsed = self.parse_price_with_currency(await price_el.inner_text())
+        if not title or parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
+
+        url = await link_el.get_attribute("href")
+        if not url:
+            return None
+        if not url.startswith("http"):
+            url = f"{self.base_url}{url}"
+
+        # Alza flags open-box with an "almost new" data attribute.
+        almost_new = (await element.get_attribute("data-almostnew") or "").lower()
+        full_text = " ".join((await element.inner_text()).split())
+        text = full_text.lower()
+        condition = "open_box" if almost_new == "true" or "rozbalen" in text else "new"
+
+        description_el = await element.query_selector(".Description")
+        description = (
+            " ".join((await description_el.inner_text()).split())
+            if description_el
+            else ""
+        )
+        rating_el = await element.query_selector(".star-rating-block__value")
+        rating = (await rating_el.inner_text()).strip() if rating_el else ""
+        reviews_el = await element.query_selector(".star-rating-block__count")
+        reviews = (
+            (await reviews_el.inner_text()).strip().rstrip("\u00d7x")
+            if reviews_el
+            else ""
+        )
+
+        signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition=condition,
+            category="electronics",
+            site_name=self.name,
+            metadata={
+                "source": "alza",
+                "code": await element.get_attribute("data-code") or "",
+                "description": description,
+                "rating": rating,
+                "reviews": reviews,
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=build_price_quote(
+                price_eur,
+                kind=signals.kind,
+                shipping=signals.shipping,
+                bundle=signals.bundle,
+                price_from=signals.price_from,
+                price_max_eur=signals.price_max_eur,
+                regular_price_eur=signals.regular_price_eur,
+                evidence=signals.evidence,
+                source="regex",
+                confidence=signals.confidence,
+                warnings=signals.warnings,
+            ),
+        )

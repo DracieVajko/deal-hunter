@@ -1,7 +1,10 @@
+import logging
 from abc import ABC, abstractmethod
+from functools import wraps
 from typing import ClassVar, Literal
 
 from playwright.async_api import ElementHandle, Page
+from playwright.async_api import Error as PlaywrightError
 
 from src.config.models import Category, Condition
 from src.domain.deal import Deal
@@ -11,11 +14,28 @@ from src.searcher.site_profiles import SiteProfile
 
 # Re-exported for the documented adapter plugin contract:
 # adapters import ``Deal`` from here.
-__all__ = ["BaseAdapter", "Deal", "SiteBlockedError"]
+__all__ = ["BaseAdapter", "Deal", "SiteBlockedError", "safe_extract"]
 
 
 class SiteBlockedError(RuntimeError):
     """Raised when a site serves an anti-bot / challenge page instead of results."""
+
+
+logger = logging.getLogger(__name__)
+
+
+def safe_extract(method):
+    """Wrap an adapter ``extract_deal`` so DOM errors return None loudly in debug."""
+
+    @wraps(method)
+    async def wrapper(self, *args, **kwargs):
+        try:
+            return await method(self, *args, **kwargs)
+        except (PlaywrightError, ValueError, AttributeError, TypeError) as exc:
+            logger.debug(f"[{self.name}] Extract error: {exc}")
+            return None
+
+    return wrapper
 
 
 class BaseAdapter(ABC):

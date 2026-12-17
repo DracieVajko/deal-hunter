@@ -12,7 +12,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.pricing import build_price_quote, extract_price_signals
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError
+from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -252,70 +252,67 @@ class BazosAdapter(BaseAdapter):
         )
         return match.group(1).strip() if match else ""
 
+    @safe_extract
     async def _extract_from_group(self, page: Page, title_container, price_container) -> Deal | None:
         """Extract deal from title container (has link) and price container."""
-        try:
-            # Get title and link from title container
-            title_link = await title_container.query_selector(".nadpis a")
-            if not title_link:
-                title_link = await title_container.query_selector("a[href*='inzerat']")
-            if not title_link:
-                return None
-
-            title = await title_link.inner_text()
-            url = await title_link.get_attribute("href")
-
-            # Get price from price container
-            price_el = await price_container.query_selector("span, b, strong")
-            if not price_el:
-                price_el = price_container
-            price_text = await price_el.inner_text()
-            title_text = await title_container.inner_text()
-            price_container_text = await price_container.inner_text()
-            full_text = " ".join(f"{title_text} {price_container_text}".split())
-
-            # "26 €" on bazos.sk, "8 900 Kč" on bazos.cz.
-            parsed = self.parse_price_with_currency(price_text)
-            if parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
-
-            condition = "used"
-
-            # Ensure full URL
-            if url and not url.startswith("http"):
-                url = f"{self.base_url}{url}"
-
-            signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
-            return Deal(
-                url=url,
-                title=title.strip(),
-                price_eur=price_eur,
-                condition=condition,
-                category="general",
-                site_name=self.name,
-                metadata={
-                    "source": "bazos",
-                    "original_price": original_price,
-                    "original_currency": original_currency,
-                    "card_text": full_text[:2000],
-                },
-                original_price=original_price,
-                original_currency=original_currency,
-                price_quote=build_price_quote(
-                    price_eur,
-                    kind=signals.kind,
-                    shipping=signals.shipping,
-                    bundle=signals.bundle,
-                    price_from=signals.price_from,
-                    price_max_eur=signals.price_max_eur,
-                    regular_price_eur=signals.regular_price_eur,
-                    evidence=signals.evidence,
-                    source="regex",
-                    confidence=signals.confidence,
-                    warnings=signals.warnings,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as e:
-            logger.debug(f"[{self.name}] Extract error: {e}")
+        # Get title and link from title container
+        title_link = await title_container.query_selector(".nadpis a")
+        if not title_link:
+            title_link = await title_container.query_selector("a[href*='inzerat']")
+        if not title_link:
             return None
+
+        title = await title_link.inner_text()
+        url = await title_link.get_attribute("href")
+
+        # Get price from price container
+        price_el = await price_container.query_selector("span, b, strong")
+        if not price_el:
+            price_el = price_container
+        price_text = await price_el.inner_text()
+        title_text = await title_container.inner_text()
+        price_container_text = await price_container.inner_text()
+        full_text = " ".join(f"{title_text} {price_container_text}".split())
+
+        # "26 €" on bazos.sk, "8 900 Kč" on bazos.cz.
+        parsed = self.parse_price_with_currency(price_text)
+        if parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
+
+        condition = "used"
+
+        # Ensure full URL
+        if url and not url.startswith("http"):
+            url = f"{self.base_url}{url}"
+
+        signals = extract_price_signals(full_text, price_eur, original_currency, rates=self.rates)
+        return Deal(
+            url=url,
+            title=title.strip(),
+            price_eur=price_eur,
+            condition=condition,
+            category="general",
+            site_name=self.name,
+            metadata={
+                "source": "bazos",
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=build_price_quote(
+                price_eur,
+                kind=signals.kind,
+                shipping=signals.shipping,
+                bundle=signals.bundle,
+                price_from=signals.price_from,
+                price_max_eur=signals.price_max_eur,
+                regular_price_eur=signals.regular_price_eur,
+                evidence=signals.evidence,
+                source="regex",
+                confidence=signals.confidence,
+                warnings=signals.warnings,
+            ),
+        )

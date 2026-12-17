@@ -3,6 +3,7 @@
 import logging
 from collections.abc import Sequence
 
+from src.config.models import AppConfig
 from src.domain.deal import Deal
 from src.llm import protocols
 
@@ -14,7 +15,7 @@ logger = logging.getLogger(__name__)
 class MockLLMClient:
     """Mock LLM client that returns deterministic responses for testing."""
     
-    def __init__(self, config):
+    def __init__(self, config: AppConfig | None):
         self.config = config
         self.call_count = 0
 

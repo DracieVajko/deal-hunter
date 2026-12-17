@@ -53,7 +53,6 @@ class BazosAdapter(BaseAdapter):
             raise SiteBlockedError(f"{self.name}: {blocked}")  # noqa: TRY003
 
         try:
-            # Wait a bit for cookie consent to appear
             await asyncio.sleep(2)
             # Handle cookie consent (TermsFeed used by Bazos)
             await self._handle_cookie_consent(page)
@@ -76,7 +75,6 @@ class BazosAdapter(BaseAdapter):
         # Group them: [title/link, price, location, views, actions]
         elements = await page.query_selector_all(self.item_selector)
 
-        # Process in groups of 5
         for i in range(0, len(elements), 5):
             if len(deals) >= max_results:
                 break
@@ -252,7 +250,6 @@ class BazosAdapter(BaseAdapter):
     @safe_extract
     async def _extract_from_group(self, page: Page, title_container, price_container) -> Deal | None:
         """Extract deal from title container (has link) and price container."""
-        # Get title and link from title container
         title_link = await title_container.query_selector(".nadpis a")
         if not title_link:
             title_link = await title_container.query_selector("a[href*='inzerat']")
@@ -262,7 +259,6 @@ class BazosAdapter(BaseAdapter):
         title = await title_link.inner_text()
         url = await title_link.get_attribute("href")
 
-        # Get price from price container
         price_el = await price_container.query_selector("span, b, strong")
         if not price_el:
             price_el = price_container
@@ -279,7 +275,6 @@ class BazosAdapter(BaseAdapter):
 
         condition = "used"
 
-        # Ensure full URL
         if url and not url.startswith("http"):
             url = f"{self.base_url}{url}"
 

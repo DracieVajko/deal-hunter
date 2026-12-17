@@ -1083,7 +1083,7 @@ def research_specs(
 
 
 @app.command()
-async def find_replacement(
+def find_replacement(
     item: str = typer.Option("", "--item", "-i", help="Reference item (e.g. 'Citroen eC3')"),
     interactive: bool = typer.Option(False, "--interactive", "-I", help="Interactive wizard mode"),
     category: str | None = typer.Option(None, "--category", "-cat", help="Category override"),
@@ -1092,6 +1092,31 @@ async def find_replacement(
     min_price: str | None = typer.Option(None, "--min-price", help="Minimum price in EUR"),
     winners: int = typer.Option(3, "--winners", "-w", help="How many top candidates to show"),
     output_dir: str = typer.Option("reports/replacement", "--output-dir", help="Output directory"),
+):
+    """Find replacement alternatives for a reference item."""
+    asyncio.run(
+        _find_replacement_async(
+            item=item,
+            interactive=interactive,
+            category=category,
+            condition=condition,
+            max_price=max_price,
+            min_price=min_price,
+            winners=winners,
+            output_dir=output_dir,
+        )
+    )
+
+
+async def _find_replacement_async(
+    item: str,
+    interactive: bool,
+    category: str | None,
+    condition: str,
+    max_price: str | None,
+    min_price: str | None,
+    winners: int,
+    output_dir: str,
 ):
     """Find replacement alternatives for a reference item.
 

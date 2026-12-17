@@ -276,79 +276,20 @@ class StorageManager:
 
     def detect_price_drops(self, threshold_pct: float = 5.0, days: int = 7) -> list[dict]:
         """Find products with price drops >= threshold% in last N days."""
+        from src.intelligence.price_analysis import find_price_drops
+        from src.storage.price_history_repository import PriceHistoryRepository
+        from src.utils.time import utcnow
+
         cutoff = (utcnow() - timedelta(days=days)).isoformat()
-        rows = self.db.execute("""
-            SELECT ph.*, d.title, d.site_name, d.metadata
-            FROM price_history ph
-            JOIN deals d ON ph.url = d.url
-            WHERE ph.timestamp >= ?
-            ORDER BY ph.timestamp DESC
-        """, (cutoff,)).fetchall()
-
-        # Group by URL and find drops
-        url_prices: dict[str, list[dict]] = {}
-        for row in rows:
-            url = row["url"]
-            if url not in url_prices:
-                url_prices[url] = []
-            url_prices[url].append(dict(row))
-
-        drops = []
-        for url, prices in url_prices.items():
-            if len(prices) >= 2:
-                # Compare latest with earliest in window
-                latest = prices[0]
-                earliest = prices[-1]
-                latest_price = latest["effective_price_eur"] or latest["price_eur"]
-                earliest_price = earliest["effective_price_eur"] or earliest["price_eur"]
-                if earliest_price > 0:
-                    change_pct = ((latest_price - earliest_price) / earliest_price) * 100
-                    if change_pct <= -threshold_pct:
-                        drops.append({
-                            "url": url,
-                            "title": latest["title"],
-                            "site_name": latest["site_name"],
-                            "old_price": earliest_price,
-                            "new_price": latest_price,
-                            "change_pct": round(change_pct, 2),
-                            "old_timestamp": earliest["timestamp"],
-                            "new_timestamp": latest["timestamp"],
-                        })
-        return drops
+        sightings = PriceHistoryRepository(self.db).sightings_since(cutoff)
+        return find_price_drops(sightings, threshold_pct=threshold_pct)
 
     def detect_new_lows(self, days: int = 30) -> list[dict]:
         """Find products at their lowest effective price in N days."""
-        cutoff = (utcnow() - timedelta(days=days)).isoformat()
-        rows = self.db.execute("""
-            SELECT ph.*, d.title, d.site_name,
-                   MIN(ph.effective_price_eur) OVER (PARTITION BY ph.url) as min_effective
-            FROM price_history ph
-            JOIN deals d ON ph.url = d.url
-            WHERE ph.timestamp >= ?
-        """, (cutoff,)).fetchall()
+        from src.intelligence.price_analysis import find_new_lows
+        from src.storage.price_history_repository import PriceHistoryRepository
 
-        new_lows = []
-        for row in rows:
-            price = row["effective_price_eur"] or row["price_eur"]
-            min_price = row["min_effective"] or row["price_eur"]
-            if price == min_price:
-                # Check if this is the first time at this low price
-                earlier = self.db.execute("""
-                    SELECT 1 FROM price_history 
-                    WHERE url = ? 
-                      AND (effective_price_eur IS NOT NULL AND effective_price_eur <= ?)
-                      AND timestamp < ?
-                    LIMIT 1
-                """, (row["url"], min_price, row["timestamp"])).fetchone()
-                if not earlier:
-                    new_lows.append({
-                        "url": row["url"],
-                        "title": row["title"],
-                        "site_name": row["site_name"],
-                        "price": price,
-                        "timestamp": row["timestamp"],
-                    })
-        return new_lows
+        return find_new_lows(PriceHistoryRepository(self.db), days=days)
 
     def detect_fake_promos(self, threshold_pct: float = 30.0, days: int = 30) -> list[dict]:
         """Find listings where the 'regular price' is inflated vs historical prices.

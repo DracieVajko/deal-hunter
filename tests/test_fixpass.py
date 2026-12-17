@@ -5,7 +5,9 @@ from src.storage.manager import StorageManager
 
 
 def test_price_joins_use_url_not_id():
-    src = inspect.getsource(StorageManager.detect_price_drops) + inspect.getsource(StorageManager.detect_new_lows)
+    from src.storage.price_history_repository import PriceHistoryRepository
+
+    src = inspect.getsource(PriceHistoryRepository)
     assert "ph.url = d.url" in src
     assert "ph.deal_id = d.id" not in src
 

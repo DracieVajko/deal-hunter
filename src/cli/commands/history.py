@@ -131,7 +131,7 @@ def watchlist_cmd(
             )
         except WatchlistStorageError:
             typer.echo("Error: could not save watchlist", err=True)
-            raise SystemExit(1) from None
+            raise typer.Exit(1) from None
         typer.echo(f"✅ Added to watchlist: {title}")
         typer.echo(f"  Target: {target_price}€ | Threshold: {threshold}% | Condition: {condition}")
     
@@ -144,7 +144,7 @@ def watchlist_cmd(
             removed = wl_manager.remove_item(url)
         except WatchlistStorageError:
             typer.echo("Error: could not save watchlist", err=True)
-            raise SystemExit(1) from None
+            raise typer.Exit(1) from None
         if removed:
             typer.echo("✅ Removed from watchlist")
         else:

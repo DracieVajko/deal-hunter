@@ -174,4 +174,4 @@ async def _monitor_async(
         typer.echo("\nMonitoring stopped by user")
     except Exception as e:
         typer.echo(f"Error: {e}", err=True)
-        raise
+        raise typer.Exit(1) from None

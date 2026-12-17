@@ -31,7 +31,7 @@ def _repo_root() -> Path:
     for parent in here.parents:
         if (parent / ".git").exists():
             return parent
-    # Fallback: three levels up from src/updater.py
+    # Fallback: three levels up from src/updater/__init__.py
     return here.parents[2]
 
 

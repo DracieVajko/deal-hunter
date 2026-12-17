@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 logger = logging.getLogger(__name__)
 
-PROFILE_DIR = Path(__file__).resolve().parent / "site_profiles"
+PROFILE_DIR = Path(__file__).resolve().parent
 
 ProfileStatus = Literal["draft", "validated", "failed", "needs_login", "blocked", "needs_manual"]
 FilterSource = Literal["heuristic", "llm", "manual", "adapter"]

@@ -8,6 +8,7 @@ from src.config.models import AppConfig
 from src.searcher.filters import SearchFilters
 
 app_module = importlib.import_module("src.cli.app")
+search_module = importlib.import_module("src.cli.commands.search")
 runner = CliRunner()
 
 
@@ -47,7 +48,7 @@ def _stub(monkeypatch, tmp_path):
             results_dir="d",
         )
 
-    monkeypatch.setattr(app_module, "run_search", fake_run_search)
+    monkeypatch.setattr(search_module, "run_search", fake_run_search)
     return calls
 
 
@@ -129,7 +130,7 @@ def test_ask_shows_any_without_a_guess(monkeypatch, tmp_path):
             results_dir="d",
         )
 
-    monkeypatch.setattr(app_module, "run_search", fake_run_search)
+    monkeypatch.setattr(search_module, "run_search", fake_run_search)
     result = runner.invoke(app_module.app, ["ask"], input="bicykel\n\n\n")
     assert result.exit_code == 0, result.output
     assert "category=any (no model guess)" in result.output

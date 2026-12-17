@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from src.cli import app
 
 app_module = importlib.import_module("src.cli.app")
+search_module = importlib.import_module("src.cli.commands.search")
 
 runner = CliRunner()
 
@@ -22,7 +23,7 @@ def captured(monkeypatch):
         return None
 
     for name in ("run_async", "_search_async", "_diamond_search_async"):
-        monkeypatch.setattr(app_module, name, fake)
+        monkeypatch.setattr(search_module, name, fake)
     return calls
 
 

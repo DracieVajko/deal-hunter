@@ -8,6 +8,7 @@ from typer.testing import CliRunner
 from src.config.models import AppConfig
 
 app_module = importlib.import_module("src.cli.app")
+search_module = importlib.import_module("src.cli.commands.search")
 runner = CliRunner()
 
 
@@ -73,10 +74,10 @@ def _setup(monkeypatch, tmp_path, payload):
     config = AppConfig()
     config.output.directory = str(tmp_path)
     monkeypatch.setattr(app_module, "load_config", lambda *a, **k: config)
-    monkeypatch.setattr(app_module, "LLMClient", lambda cfg, **kwargs: StubLLMClient(cfg, payload))
-    monkeypatch.setattr(app_module, "PlaywrightSearcher", FakeSearcher)
-    monkeypatch.setattr(app_module, "StorageManager", FakeStorage)
-    monkeypatch.setattr(app_module, "BrowserManager", FakeBrowser)
+    monkeypatch.setattr(search_module, "LLMClient", lambda cfg, **kwargs: StubLLMClient(cfg, payload))
+    monkeypatch.setattr(search_module, "PlaywrightSearcher", FakeSearcher)
+    monkeypatch.setattr(search_module, "StorageManager", FakeStorage)
+    monkeypatch.setattr(search_module, "BrowserManager", FakeBrowser)
     FakeSearcher.calls = []
     return config
 
@@ -163,7 +164,7 @@ def test_search_command_passes_site_plan(monkeypatch, tmp_path):
             captured["site_plan"] = site_plan
             return ("j", "m")
 
-    monkeypatch.setattr(app_module, "ResultProcessor", FakeProcessor)
+    monkeypatch.setattr(search_module, "ResultProcessor", FakeProcessor)
 
     asyncio.run(
         app_module._search_async(

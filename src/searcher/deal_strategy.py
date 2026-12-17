@@ -11,6 +11,7 @@ import re
 from collections.abc import Sequence
 from typing import Any
 
+from src.domain.brands import KNOWN_BRANDS
 from src.llm.protocols import DealLike
 from src.searcher.listing_filter import (
     MINI_PC_HINTS,
@@ -19,15 +20,6 @@ from src.searcher.listing_filter import (
 )
 from src.searcher.pricing import extract_price_signals, validate_price_classification
 from src.text.normalize import fold
-
-# Known brands only: guessing from capitalisation picks up cities and sentence
-# starts.  Product-line names such as "iPhone" count too.
-_KNOWN_BRANDS = (
-    "pocketbook", "dji", "iphone", "samsung", "xiaomi", "apple", "lenovo",
-    "dell", "asus", "acer", "msi", "sony", "canon", "nikon", "gopro",
-    "beelink", "intel", "amd", "nvidia", "google", "huawei", "oneplus",
-    "realme", "oppo", "motorola", "nokia", "bosch", "makita", "dewalt",
-)
 
 # Folded superlatives that mean "cheapest first".
 _CHEAPEST_WORDS = (
@@ -160,7 +152,7 @@ class SearcherDealStrategy:
             return None
 
         brands = [
-            brand for brand in _KNOWN_BRANDS
+            brand for brand in KNOWN_BRANDS
             if re.search(rf"\b{re.escape(brand)}\b", prompt_lower)
         ]
 

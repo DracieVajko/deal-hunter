@@ -11,6 +11,7 @@ from collections.abc import Sequence
 
 import requests
 
+from src.domain.brands import KNOWN_BRANDS
 from src.llm import protocols
 from src.llm.formatting import extract_json
 from src.llm.local_coordinator import LocalModelCoordinator, ensure_lmstudio_model
@@ -448,7 +449,7 @@ class LLMClient:
                 result["location"] = loc.title()
                 break
 
-        for brand in _KNOWN_BRANDS:
+        for brand in KNOWN_BRANDS:
             if re.search(rf"\b{re.escape(brand)}\b", text):
                 result["brand"] = brand
                 break

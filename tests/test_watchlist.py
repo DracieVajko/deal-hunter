@@ -34,15 +34,13 @@ def test_cli_add_passes_threshold_as_threshold(monkeypatch):
     monkeypatch.setattr(module, "NotificationManager", lambda: None)
     monkeypatch.setattr(module, "load_config", lambda: AppConfig())
 
-    module.watchlist_cmd(
-        action="add",
+    module.watchlist_add(
         url="https://x/1",
         title="Item",
         target_price=100.0,
         condition="any",
         category="any",
         threshold=7.0,
-        days=30,
     )
 
     assert captured["kwargs"]["alert_threshold_pct"] == 7.0

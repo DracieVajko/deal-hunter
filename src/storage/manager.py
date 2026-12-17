@@ -113,6 +113,12 @@ class StorageManager:
         return _row_to_stored_deal(row) if row else None
 
     def save_deal(self, deal: Deal, run_id: str = "") -> None:
+        deal_id = self._upsert_deal(deal)
+        if run_id:
+            self._insert_price_sighting(deal, run_id, deal_id)
+
+    def _upsert_deal(self, deal: Deal) -> int:
+        """Insert or update the deal row and return its id."""
         existing = self.get_deal_by_url(deal.url)
         today = today_iso()
         quote = getattr(deal, "price_quote", None)
@@ -190,18 +196,21 @@ class StorageManager:
                 ),
             )
 
-        # Record price history
-        if run_id:
-            self.record_price_sighting(deal, run_id)
+        row = self.db.execute(
+            "SELECT id FROM deals WHERE url = ?", (deal.url,)
+        ).fetchone()
+        if row is None:
+            raise RuntimeError(f"Deal row missing after upsert: {deal.url}")  # noqa: TRY003
+        return int(row["id"])
 
     def record_price_sighting(self, deal: Deal, run_id: str) -> int | None:
         """Record a price sighting in price_history table."""
         # price_history.deal_id is NOT NULL, so the deal row must exist first.
         row = self.db.execute("SELECT id FROM deals WHERE url = ?", (deal.url,)).fetchone()
-        if row is None:
-            self.save_deal(deal)
-            row = self.db.execute("SELECT id FROM deals WHERE url = ?", (deal.url,)).fetchone()
+        deal_id = self._upsert_deal(deal) if row is None else int(row["id"])
+        return self._insert_price_sighting(deal, run_id, deal_id)
 
+    def _insert_price_sighting(self, deal: Deal, run_id: str, deal_id: int) -> int | None:
         effective_run_id = f"manual_{utcnow_stamp()}" if not run_id else run_id
         # Keep the foreign key (price_history.run_id -> runs.id) satisfied even
         # when a sighting is recorded for a run that was never explicitly created.
@@ -225,7 +234,7 @@ class StorageManager:
                 replace=True,
             )
         sighting = {
-            "deal_id": row["id"],
+            "deal_id": deal_id,
             "url": deal.url,
             "price_eur": deal.price_eur,
             "original_price_eur": getattr(deal, "original_price_eur", deal.price_eur),

@@ -33,6 +33,11 @@ from src.storage.manager import StorageManager
 logger = logging.getLogger(__name__)
 
 
+def _enable_debug_logging() -> None:
+    """Configure verbose per-logger diagnostics for a --debug run."""
+    logging.basicConfig(level=logging.DEBUG, format="%(name)s: %(message)s")
+
+
 async def _resolve_runtime_filters(
     config,
     prompt: str,
@@ -113,7 +118,7 @@ def ask(
 ):
     """Prompt-only search: describe what you want, the app infers the rest."""
     if debug:
-        logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
+        _enable_debug_logging()
     asyncio.run(_ask_async(country, max_sites, _split_sites(sites), debug))
 
 
@@ -125,7 +130,7 @@ async def _ask_async(
 ) -> None:
     config = _load_config()
     if debug:
-        logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
+        _enable_debug_logging()
 
     typer.echo("")
     typer.echo("Auto Deal Searcher - prompt-only search")
@@ -211,7 +216,7 @@ def run(
 ):
     """Run a single search cycle."""
     if debug:
-        logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
+        _enable_debug_logging()
     asyncio.run(
         run_async(
             prompt,
@@ -300,7 +305,7 @@ async def run_search(
     config = _load_config()
 
     if debug:
-        logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
+        _enable_debug_logging()
 
     # Restrict the LLM backend when the caller asked for one.
     if options.llm_mode == "local":
@@ -420,7 +425,7 @@ async def run_async(
     domain=None,
 ):
     if debug:
-        logging.basicConfig(level=logging.DEBUG, format='%(name)s: %(message)s')
+        _enable_debug_logging()
     if domain:
         try:
             get(domain)

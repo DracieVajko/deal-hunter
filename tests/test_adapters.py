@@ -6,6 +6,7 @@ from src.searcher.adapters import ADAPTER_REGISTRY, get_adapter
 from src.searcher.adapters.alza import AlzaAdapter
 from src.searcher.adapters.backmarket import BackMarketAdapter
 from src.searcher.adapters.base import BaseAdapter, SiteBlockedError
+from src.searcher.currency import parse_number
 from src.searcher.adapters.ebay import EbayAdapter
 
 
@@ -26,7 +27,7 @@ from src.searcher.adapters.ebay import EbayAdapter
     ],
 )
 def test_parse_price_eur(raw, expected):
-    assert BaseAdapter.parse_price_eur(raw) == expected
+    assert parse_number(raw) == expected
 
 
 class FakePage:

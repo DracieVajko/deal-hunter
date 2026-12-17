@@ -8,7 +8,7 @@ from playwright.async_api import Error as PlaywrightError
 
 from src.config.models import Category, Condition
 from src.domain.deal import Deal
-from src.searcher.currency import merge_rates, parse_number, parse_price_detail
+from src.searcher.currency import merge_rates, parse_price_detail
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
@@ -185,11 +185,6 @@ class BaseAdapter(ABC):
             return None
         original, eur, currency = detail
         return eur, original, currency
-
-    @staticmethod
-    def parse_price_eur(text: str) -> float | None:
-        """Parse the first price out of adapter text via the shared parser."""
-        return parse_number(text)
 
     def build_price_quote_from_card(
         self,

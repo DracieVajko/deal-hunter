@@ -232,6 +232,42 @@ fn ps_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "''"))
 }
 
+/// Quote a value for POSIX shell / cron (single quotes, embedded quote escaped).
+#[cfg_attr(not(unix), allow(dead_code))]
+fn sh_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// Validate an HH:MM cron time and return (hour, minute) as two digit strings.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn validated_cron_time(value: &str) -> Result<(String, String)> {
+    let parts: Vec<&str> = value.trim().split(':').collect();
+    if parts.len() != 2 || parts.iter().any(|p| p.is_empty() || !p.chars().all(|c| c.is_ascii_digit())) {
+        return Err(crate::error::DealHunterError::Scheduler(format!(
+            "Invalid schedule time {value:?}; expected HH:MM")));
+    }
+    let hour: u32 = parts[0].parse().unwrap_or(99);
+    let minute: u32 = parts[1].parse().unwrap_or(99);
+    if hour > 23 || minute > 59 {
+        return Err(crate::error::DealHunterError::Scheduler(format!(
+            "Schedule time out of range: {value:?}")));
+    }
+    Ok((format!("{hour:02}"), format!("{minute:02}")))
+}
+
+/// Reject job names that could inject extra cron lines or shell syntax.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn validated_cron_name(value: &str) -> Result<String> {
+    if value.is_empty()
+        || value.chars().any(|c| c == '\n' || c == '\r' || c == '\0')
+        || !value.chars().all(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.'))
+    {
+        return Err(crate::error::DealHunterError::Scheduler(format!(
+            "Invalid scheduled task name: {value:?}")));
+    }
+    Ok(value.to_string())
+}
+
     #[cfg(windows)]
     fn install_windows_tasks(config: &AppConfig) -> Result<()> {
         use std::process::Command;
@@ -298,6 +334,12 @@ Register-ScheduledTask -TaskName {} -Action $action -Trigger $trigger -Settings 
         let repo_root = std::env::current_dir()?;
         let repo_str = repo_root.to_string_lossy();
         
+        if repo_str.contains(['\n', '\r']) || python_str.contains(['\n', '\r']) {
+            return Err(crate::error::DealHunterError::Scheduler(
+                "Refusing to write cron entries containing newline characters".to_string()));
+        }
+        let repo_quoted = Self::sh_quote(repo_str.as_ref());
+        let exe_quoted = Self::sh_quote(python_str.as_ref());
         let mut cron_lines = Vec::new();
         
         for task in &config.scheduler.tasks {
@@ -305,15 +347,12 @@ Register-ScheduledTask -TaskName {} -Action $action -Trigger $trigger -Settings 
             
             if let Some(trigger_value) = &task.trigger_value {
                 if task.trigger == "at" {
-                    let parts: Vec<&str> = trigger_value.split(':').collect();
-                    if parts.len() == 2 {
-                        let minute = parts[1];
-                        let hour = parts[0];
-                        cron_lines.push(format!(
-                            "{} {} * * * cd {} && {} schedule run --job {}",
-                            minute, hour, repo_str, python_str, task.name
-                        ));
-                    }
+                    let (hour, minute) = Self::validated_cron_time(trigger_value)?;
+                    let job_name = Self::validated_cron_name(&task.name)?;
+                    cron_lines.push(format!(
+                        "{} {} * * * cd {} && {} schedule run --job {}",
+                        minute, hour, repo_quoted, exe_quoted, Self::sh_quote(&job_name)
+                    ));
                 }
             }
         }
@@ -321,7 +360,7 @@ Register-ScheduledTask -TaskName {} -Action $action -Trigger $trigger -Settings 
         // Daily monitor
         cron_lines.push(format!(
             "0 5 * * * cd {} && {} schedule service --exit-when-idle",
-            repo_str, python_str
+            repo_quoted, exe_quoted
         ));
         
         let new_cron = cron_lines.join("\n") + "\n";
@@ -398,5 +437,16 @@ mod tests {
         
         // Next run should be in the future
         assert!(next > Utc::now());
+    }
+
+    #[test]
+    fn cron_validation_rejects_injection_and_quotes_values() {
+        assert_eq!(ScheduleInstaller::validated_cron_time("05:30").unwrap(), ("05".to_string(), "30".to_string()));
+        assert!(ScheduleInstaller::validated_cron_time("05:30; rm -rf /").is_err());
+        assert!(ScheduleInstaller::validated_cron_time("99:00").is_err());
+        assert!(ScheduleInstaller::validated_cron_name("job\n* * * * * evil").is_err());
+        assert!(ScheduleInstaller::validated_cron_name("job;id").is_err());
+        assert_eq!(ScheduleInstaller::validated_cron_name("gpu search").unwrap(), "gpu search");
+        assert_eq!(ScheduleInstaller::sh_quote("a'b"), "'a'\\''b'");
     }
 }

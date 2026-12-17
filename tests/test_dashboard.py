@@ -121,3 +121,32 @@ def test_security_headers_present():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_detail_page_escapes_condition_and_verdict():
+    from src.dashboard.app import _detail_page
+    from src.dashboard.data import DealSummary, SearchRun
+    from pathlib import Path
+
+    run = SearchRun(
+        timestamp="20261215_120000",
+        slug="xss",
+        prompt="test",
+        generated_at="2026-12-15T12:00:00Z",
+        deal_count=1,
+        filtered_out_count=0,
+        site_count=1,
+        path=Path("results_20261215_120000_xss.json"),
+        deals=[DealSummary(
+            rank=1, title="Deal", site_name="bazos", price_eur=10.0,
+            effective_price_eur=10.0,
+            condition='<script>alert("c")</script>',
+            score=1.0, verdict='<img src=x onerror="alert(1)">',
+            url="https://example.test", domain="generic",
+        )],
+    )
+    html_out = _detail_page(run)
+    assert '<script>alert("c")</script>' not in html_out
+    assert '&lt;script&gt;alert(&quot;c&quot;)&lt;/script&gt;' in html_out
+    assert '<img src=x onerror="alert(1)">' not in html_out
+    assert "&lt;img src=x onerror=" in html_out.lower()

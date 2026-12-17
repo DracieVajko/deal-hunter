@@ -58,6 +58,17 @@ def _uninstall_windows_tasks():
     print("Removed Windows tasks")
 
 
+def _validated_cron_time(value: str) -> tuple[str, str]:
+    """Validate ``HH:MM`` from config before inserting it into a crontab line."""
+    parts = str(value).strip().split(":")
+    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+        raise ValueError(f"Invalid schedule time: {value!r}")
+    hour, minute = (part.zfill(2) for part in parts)
+    if not (0 <= int(hour) <= 23 and 0 <= int(minute) <= 59):
+        raise ValueError(f"Schedule time out of range: {value!r}")
+    return hour, minute
+
+
 def _install_unix_cron(config: AppConfig):
     python_exe = sys.executable
     repo_root = Path.cwd()
@@ -67,7 +78,7 @@ def _install_unix_cron(config: AppConfig):
         if not task.enabled:
             continue
         for time_str in task.times:
-            hour, minute = time_str.split(":")
+            hour, minute = _validated_cron_time(time_str)
             quoted_root = shlex.quote(str(repo_root))
             quoted_exe = shlex.quote(python_exe)
             quoted_prompt = shlex.quote(task.prompt_file)

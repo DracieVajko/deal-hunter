@@ -132,6 +132,17 @@ impl BrowserManager {
                 client: reqwest::Client::builder()
                     .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0 Safari/537.36")
                     .timeout(std::time::Duration::from_millis(self.config.timeout_ms))
+                    .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                        if attempt.previous().len() >= 10 {
+                            return attempt.error("too many redirects");
+                        }
+                        let next = attempt.url().as_str();
+                        if is_public_http_url(next) && host_resolves_publicly(next) {
+                            attempt.follow()
+                        } else {
+                            attempt.error("redirect to non-public URL blocked")
+                        }
+                    }))
                     .build()
                     .map_err(|e| crate::error::DealHunterError::Browser(format!("HTTP client failed: {}", e)))?,
                 html: std::sync::Mutex::new(String::new()),
@@ -304,6 +315,33 @@ impl BrowserSession for CDPSession {
 
 /// Only fetch public http(s) URLs: scraped links must not reach loopback,
 /// private or link-local hosts (SSRF).
+fn is_public_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => !(
+            v4.is_private()
+                || v4.is_loopback()
+                || v4.is_link_local()
+                || v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.is_documentation()
+        ),
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_public_ip(std::net::IpAddr::V4(v4));
+            }
+            let seg = v6.segments();
+            let unique_local = (seg[0] & 0xfe00) == 0xfc00;
+            let link_local = (seg[0] & 0xffc0) == 0xfe80;
+            !(v6.is_loopback()
+                || v6.is_unspecified()
+                || v6.is_multicast()
+                || unique_local
+                || link_local)
+        }
+    }
+}
+
 fn is_public_http_url(url: &str) -> bool {
     let Ok(parsed) = url::Url::parse(url) else { return false };
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -311,17 +349,47 @@ fn is_public_http_url(url: &str) -> bool {
     }
     match parsed.host_str().map(|h| h.to_ascii_lowercase()) {
         Some(host) => {
-            if host == "localhost" || host.ends_with(".local") || host.ends_with(".internal") {
+            if host == "localhost"
+                || host.ends_with(".localhost")
+                || host.ends_with(".local")
+                || host.ends_with(".internal")
+            {
                 return false;
             }
             let ip_host = host.trim_start_matches('[').trim_end_matches(']');
             match ip_host.parse::<std::net::IpAddr>() {
-                Ok(std::net::IpAddr::V4(v4)) => !(v4.is_private() || v4.is_loopback() || v4.is_link_local() || v4.is_unspecified() || v4.is_broadcast()),
-                Ok(std::net::IpAddr::V6(v6)) => !(v6.is_loopback() || v6.is_unspecified()),
-                Err(_) => true,
+                Ok(ip) => is_public_ip(ip),
+                // Require a dotted public-style hostname; single-label names
+                // usually point at local network services.
+                Err(_) => host.contains('.'),
             }
         }
         None => false,
+    }
+}
+
+/// Resolve the hostname and require every address to be public.
+fn host_resolves_publicly(url: &str) -> bool {
+    use std::net::ToSocketAddrs;
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    let Some(host) = parsed.host_str() else { return false };
+    let trimmed = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = trimmed.parse::<std::net::IpAddr>() {
+        return is_public_ip(ip);
+    }
+    let port = parsed.port_or_known_default().unwrap_or(443);
+    match (host, port).to_socket_addrs() {
+        Ok(addrs) => {
+            let mut saw_any = false;
+            for addr in addrs {
+                saw_any = true;
+                if !is_public_ip(addr.ip()) {
+                    return false;
+                }
+            }
+            saw_any
+        }
+        Err(_) => false,
     }
 }
 
@@ -334,7 +402,7 @@ struct HttpSession {
 #[async_trait]
 impl BrowserSession for HttpSession {
     async fn goto(&self, url: &str) -> Result<()> {
-        if !is_public_http_url(url) {
+        if !is_public_http_url(url) || !host_resolves_publicly(url) {
             return Err(crate::error::DealHunterError::Browser(format!(
                 "Refusing to fetch non-public or non-http(s) URL: {}", url)));
         }
@@ -673,6 +741,10 @@ mod security_tests {
             "file:///etc/passwd",
             "ftp://example.com/file",
             "http://printer.local/",
+            "http://[fe80::1]/",
+            "http://[fc00::1]/",
+            "http://[::ffff:127.0.0.1]/",
+            "http://intranet/",
         ] {
             assert!(!is_public_http_url(url), "should block {}", url);
         }

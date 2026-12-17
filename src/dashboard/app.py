@@ -190,10 +190,10 @@ def _detail_page(run: SearchRun) -> str:
             <tr>
                 <td><strong>#{d.rank}</strong></td>
                 <td>{html.escape(d.title)}</td>
-                <td><span class="condition">{d.condition}</span></td>
+                <td><span class="condition">{html.escape(str(d.condition))}</span></td>
                 <td><span class="price">{d.effective_price_eur:.2f} €</span><span class="domain" title="Listed {d.price_eur:.2f} EUR"> ({d.price_eur:.2f} € listed)</span></td>
                 <td><span class="score {verdict_class}">{d.score:.0f}</span></td>
-                <td><span class="verdict {verdict_class}">{d.verdict.title()}</span></td>
+                <td><span class="verdict {verdict_class}">{html.escape(str(d.verdict).title())}</span></td>
                 <td>{_deal_link(d)}</td>
             </tr>
             """
@@ -215,7 +215,7 @@ def _detail_page(run: SearchRun) -> str:
         <div class="spec"><span class="spec-label">Site</span><span class="spec-value">{html.escape(d.site_name)}</span></div>
         <div class="spec"><span class="spec-label">Price</span><span class="spec-value">{d.effective_price_eur:.2f} €</span></div>
         <div class="spec"><span class="spec-label">Score</span><span class="spec-value">{d.score:.0f}/100</span></div>
-        <div class="spec"><span class="spec-label">Condition</span><span class="spec-value">{d.condition}</span></div>
+        <div class="spec"><span class="spec-label">Condition</span><span class="spec-value">{html.escape(str(d.condition))}</span></div>
         </div>
         """
 

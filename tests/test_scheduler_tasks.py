@@ -130,3 +130,28 @@ def test_install_startup_non_windows_noop(monkeypatch):
     tasks.uninstall_startup()
 
     assert calls == []
+
+
+def test_validated_cron_time_rejects_injection_and_out_of_range():
+    import pytest
+    assert tasks._validated_cron_time("05:30") == ("05", "30")
+    assert tasks._validated_cron_time("5:7") == ("05", "07")
+    for bad in ("24:00", "12:60", "12:00; rm -rf /", "12", "ab:cd"):
+        with pytest.raises(ValueError):
+            tasks._validated_cron_time(bad)
+
+
+def test_install_unix_cron_refuses_injected_time(monkeypatch):
+    import pytest
+    class BadTask:
+        name = "evil"
+        enabled = True
+        times = ("5 * * * * curl evil:00",)
+        prompt_file = "prompts/auto.yaml"
+    class BadSchedule:
+        tasks = [BadTask()]
+    class BadConfig:
+        schedule = BadSchedule()
+    monkeypatch.setattr(tasks.sys, "platform", "linux")
+    with pytest.raises(ValueError):
+        tasks.install_schedule(BadConfig())

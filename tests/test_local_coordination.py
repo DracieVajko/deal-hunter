@@ -332,3 +332,11 @@ def test_lmstudio_unload_failure_is_reported(monkeypatch):
 
     monkeypatch.setattr("src.llm.local_coordinator.subprocess.run", lambda *a, **k: Done())
     assert LocalBackend("lmstudio", "http://x").unload(LoadedModel("lmstudio", "x")) is False
+
+def test_non_http_local_endpoint_is_refused():
+    from src.llm.local_coordinator import LocalBackend, _get_json
+
+    assert _get_json("file:///etc/passwd") is None
+    backend = LocalBackend("lmstudio", "file:///tmp/not-http")
+    status = backend.status()
+    assert status.reachable is False

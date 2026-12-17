@@ -22,3 +22,29 @@ def test_other_secret_query_params_are_redacted():
 def test_clean_url_is_unchanged():
     url = "https://example.test/search?q=rtx+3060&page=1"
     assert redact_url(url) == url
+
+
+def test_cloud_request_exception_log_is_redacted(monkeypatch, caplog):
+    import asyncio
+    import logging
+    import requests
+    from src.config.models import AppConfig, LLMConfig, LLMAPIConfig
+    from src.llm.client import LLMClient
+
+    monkeypatch.setenv("TEST_GEMINI_KEY", "x")
+    cfg = AppConfig(llm=LLMConfig(
+        local=[],
+        api_fallback=[LLMAPIConfig(provider="gemini", api_key_env="TEST_GEMINI_KEY", model="m")],
+    ))
+    client = LLMClient(cfg)
+
+    async def boom(provider, key, model, system, user, max_tokens, temperature=0.3):
+        raise requests.ConnectionError(
+            "failed https://generativelanguage.googleapis.com/v1/models/m:generateContent?key=SUPERSECRET"
+        )
+
+    monkeypatch.setattr(client, "_call_cloud_llm_async", boom)
+    with caplog.at_level(logging.WARNING, logger="src.llm.client"):
+        assert asyncio.run(client._chat("s", "u", max_tokens=10)) == ""
+    assert "SUPERSECRET" not in caplog.text
+    assert "key=<redacted>" in caplog.text

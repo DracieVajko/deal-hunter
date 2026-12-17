@@ -684,7 +684,9 @@ class LLMClient:
                         logger.warning(f"Cloud API ({api.provider}) failed: {redact_url(str(e))}")
                         self._breaker.record_failure(key)
                 except (requests.RequestException, ValueError, KeyError, IndexError) as e:
-                    logger.warning(f"Cloud API ({api.provider}) failed: {e}")
+                    logger.warning(
+                        f"Cloud API ({api.provider}) failed: {redact_url(str(e))}"
+                    )
                     self._breaker.record_failure(key)
             else:
                 logger.warning(f"Cloud API ({api.provider}) skipped: no API key in env {api.api_key_env}")

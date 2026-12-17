@@ -40,6 +40,7 @@ import os
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -51,12 +52,24 @@ DEFAULT_OLLAMA_URL = "http://localhost:11434"
 POLICIES = ("wait", "cloud", "never", "force")
 
 
+def _is_http_url(url: str) -> bool:
+    """Allow only HTTP(S) endpoints; urllib would otherwise accept file:// etc."""
+    try:
+        parsed = urllib.parse.urlparse(url)
+    except ValueError:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
 def _get_json(url: str, timeout: float = 5.0):
     """GET a JSON document. Returns None when unreachable.
 
     Note: LM Studio replies HTTP 200 with an {"error": ...} body for unknown
     routes, so callers must check the payload, not just the status.
     """
+    if not _is_http_url(url):
+        logger.debug("Refusing non-http(s) local backend URL: %s", url)
+        return None
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             body = resp.read().decode("utf-8", "replace")
@@ -168,6 +181,9 @@ class LocalBackend:
 
     def _ollama_unload(self, name: str) -> bool:
         """keep_alive=0 is Ollama's documented way to evict a model."""
+        if not _is_http_url(self.url):
+            logger.error("Refusing non-http(s) Ollama endpoint: %s", self.url)
+            return False
         payload = json.dumps({"model": name, "keep_alive": 0}).encode()
         req = urllib.request.Request(
             f"{self.url}/api/generate", data=payload,

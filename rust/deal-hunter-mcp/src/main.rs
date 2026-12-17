@@ -30,6 +30,10 @@ struct Args {
     #[arg(long, default_value = "stdio")]
     transport: String,
 
+    /// Interface to bind HTTP/SSE transport to (loopback by default)
+    #[arg(long, default_value = "127.0.0.1")]
+    host: String,
+
     /// Port for HTTP/SSE transport
     #[arg(long, default_value = "3000")]
     port: u16,
@@ -92,10 +96,10 @@ async fn main() -> Result<()> {
             stdio::run_server(mcp_server).await?;
         }
         "sse" => {
-            run_sse_server(mcp_server, args.port).await?;
+            run_sse_server(mcp_server, &args.host, args.port).await?;
         }
         "http" => {
-            run_http_server(mcp_server, args.port).await?;
+            run_http_server(mcp_server, &args.host, args.port).await?;
         }
         _ => {
             return Err(deal_hunter_core::error::DealHunterError::Mcp(
@@ -107,7 +111,7 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-async fn run_sse_server(server: Arc<McpServer>, port: u16) -> Result<()> {
+async fn run_sse_server(server: Arc<McpServer>, host: &str, port: u16) -> Result<()> {
     use axum::{
         extract::{State, WebSocketUpgrade},
         response::Response,
@@ -116,7 +120,6 @@ async fn run_sse_server(server: Arc<McpServer>, port: u16) -> Result<()> {
     };
     use serde_json::Value;
     use tokio::net::TcpListener;
-    use tower_http::cors::CorsLayer;
 
     #[derive(Clone)]
     struct ServerState {
@@ -210,17 +213,19 @@ async fn run_sse_server(server: Arc<McpServer>, port: u16) -> Result<()> {
     let app = Router::new()
         .route("/sse", get(sse_handler))
         .route("/mcp", post(http_handler))
-        .layer(CorsLayer::permissive())
         .with_state(ServerState { server });
 
-    let listener = TcpListener::bind(format!("0.0.0.0:{}", port)).await?;
-    info!("SSE server listening on port {}", port);
+    // Loopback by default: the HTTP/SSE transports have no authentication.
+    // Cross-origin browser access is not enabled; use stdio or an explicit
+    // localhost client instead of exposing the tool surface to the network.
+    let listener = TcpListener::bind(format!("{}:{}", host, port)).await?;
+    info!("SSE server listening on {}:{}", host, port);
     axum::serve(listener, app).await?;
 
     Ok(())
 }
 
-async fn run_http_server(server: Arc<McpServer>, port: u16) -> Result<()> {
+async fn run_http_server(server: Arc<McpServer>, host: &str, port: u16) -> Result<()> {
     // HTTP transport is similar to SSE but without WebSocket upgrade
-    run_sse_server(server, port).await
+    run_sse_server(server, host, port).await
 }

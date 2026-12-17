@@ -78,6 +78,17 @@ class SelectorHealthTracker:
         self.sites: dict[str, SiteHealth] = {}
         self._load()
     
+    @staticmethod
+    def _quarantine_unreadable(path: Path) -> Path:
+        """Move an unreadable state file aside so the next save cannot clobber it."""
+        backup = path.with_name(f"{path.name}.corrupt")
+        counter = 1
+        while backup.exists():
+            backup = path.with_name(f"{path.name}.corrupt.{counter}")
+            counter += 1
+        path.rename(backup)
+        return backup
+
     def _load(self):
         path = Path(self.STORAGE_FILE)
         if not path.exists():
@@ -103,10 +114,20 @@ class SelectorHealthTracker:
                     if site_data.get("last_search") else None
                 )
                 self.sites[site_name] = SiteHealth(**site_data)
-        except Exception as e:
-            logger.warning(f"Failed to load selector health: {e}")
+        except Exception as e:  # noqa: BLE001 - corrupt state must not crash startup
+            try:
+                backup = self._quarantine_unreadable(path)
+                logger.warning(
+                    "Unreadable selector health %s moved to %s: %s", path, backup, e
+                )
+            except OSError as rename_exc:
+                logger.error(
+                    "Failed to load selector health %s and could not quarantine it: %s (%s)",
+                    path, e, rename_exc,
+                )
     
-    def _save(self):
+    def _save(self) -> bool:
+        """Persist selector health; return False when the write failed."""
         path = Path(self.STORAGE_FILE)
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {}
@@ -116,8 +137,10 @@ class SelectorHealthTracker:
             data[site_name] = site_dict
         try:
             write_text_atomic(path, json.dumps(data, indent=2, default=str))
-        except Exception as e:
+            return True
+        except Exception as e:  # noqa: BLE001 - report persistence failure to caller
             logger.error(f"Failed to save selector health: {e}")
+            return False
     
     def record_search_start(self, site_name: str, adapter_class: str):
         """Record start of a search."""
@@ -167,7 +190,7 @@ class SelectorHealthTracker:
 
         # Append one JSON line per run so degradation can be tailed/alerted on.
         self._append_event(site_name, site, len(site.metrics), latency_ms, blocked)
-        self._save()
+        return self._save()
 
     def _append_event(
         self,
@@ -229,7 +252,7 @@ class SelectorHealthTracker:
         metric = self.sites[site_name].metrics[selector]
         metric.last_latency_ms = latency_ms
         metric.avg_latency_ms = (metric.avg_latency_ms + latency_ms) / 2
-        self._save()
+        return self._save()
     
     def get_site_health(self, site_name: str) -> SiteHealth | None:
         """Get health for a specific site."""

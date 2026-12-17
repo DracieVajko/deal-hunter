@@ -634,8 +634,6 @@ class PlaywrightSearcher:
 
         def _deals_of(result: SiteSearchResult | list[Deal], site_name: str) -> list[Deal]:
             if isinstance(result, SiteSearchResult):
-                if result.reason:
-                    self._skipped_sites.append({"name": site_name, "reason": result.reason})
                 return result.deals
             return result
 
@@ -697,6 +695,12 @@ class PlaywrightSearcher:
         # duplicate to search() and the whole round would be discarded.
         return all_deals
 
+    def _record_skip(self, site_name: str, result: SiteSearchResult) -> SiteSearchResult:
+        """Record a non-empty failure reason from a site result."""
+        if result.reason:
+            self._skipped_sites.append({"name": site_name, "reason": result.reason})
+        return result
+
     async def _search_one_site(
         self,
         site: WebsiteConfig,
@@ -716,7 +720,8 @@ class PlaywrightSearcher:
         delay = 2.0
         for attempt in range(max_retries + 1):
             try:
-                return await self._search_one_site_once(site, query, category, filters)
+                result = await self._search_one_site_once(site, query, category, filters)
+                return self._record_skip(site.name, result)
             except BrowserCrashError as exc:
                 if attempt < max_retries:
                     logger.warning(
@@ -732,12 +737,16 @@ class PlaywrightSearcher:
                 )
                 if await self._reset_browser():
                     try:
-                        return await self._search_one_site_once(site, query, category, filters)
+                        result = await self._search_one_site_once(site, query, category, filters)
+                        return self._record_skip(site.name, result)
                     except BrowserCrashError as exc2:
                         logger.error(
                             "[%s] Search failed on fresh browser: %s", site.name, exc2,
                         )
-                return SiteSearchResult([], reason=f"browser crashed: {exc}")
+                return self._record_skip(
+                    site.name,
+                    SiteSearchResult([], reason=f"browser crashed: {exc}"),
+                )
         return SiteSearchResult([], reason="unknown search failure")
 
     async def _reset_browser(self) -> bool:

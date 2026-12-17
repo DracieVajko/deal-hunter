@@ -178,9 +178,16 @@ class SchedulerService:
                 continue
             try:
                 await self._run_job(job)
+            except asyncio.CancelledError:
+                raise
+            except Exception:  # noqa: BLE001 - a crashed job must not kill the worker
+                logger.exception("Scheduled job %s crashed", job.id)
             finally:
                 self._in_flight.discard(job.id)
-                await self.queue.done()
+                try:
+                    await self.queue.done()
+                except Exception as exc:  # noqa: BLE001 - keep worker alive
+                    logger.warning("Queue completion failed for %s: %s", job.id, exc)
 
     async def _run_job(self, job: ScheduledJob) -> None:
         """Execute a single scheduled job and persist its result."""
@@ -224,25 +231,37 @@ class SchedulerService:
                     await llm_client.release_models()
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Model release failed: %s", exc)
-            self.storage.complete_run(run_id, total_deals, total_deals, status, error)
-            job.advance(now, status)
+            try:
+                self.storage.complete_run(run_id, total_deals, total_deals, status, error)
+            except Exception as exc:  # noqa: BLE001 - persistence failure must not kill worker
+                logger.error("Could not persist run %s: %s", run_id, exc)
+            try:
+                job.advance(now, status)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Could not advance job %s: %s", job.id, exc)
             if job.source_path:
                 # File jobs are not stored in scheduled_jobs; their sidecar
                 # marker is the source of truth.
                 if status == "completed":
-                    path = Path(job.source_path)
-                    if job.mode == "once":
-                        file_jobs.mark_done(path, run_id)
-                    else:
-                        file_jobs.mark_watchdog_run(path, run_id)
+                    try:
+                        path = Path(job.source_path)
+                        if job.mode == "once":
+                            file_jobs.mark_done(path, run_id)
+                        else:
+                            file_jobs.mark_watchdog_run(path, run_id)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.error("Could not mark job file %s: %s", job.id, exc)
             else:
-                self.storage.mark_job_scheduled(
-                    job_id=job.id,
-                    next_run_at=job.next_run_at,
-                    runs_done=job.runs_done,
-                    last_status=job.last_status,
-                    last_run_at=job.last_run_at,
-                )
+                try:
+                    self.storage.mark_job_scheduled(
+                        job_id=job.id,
+                        next_run_at=job.next_run_at,
+                        runs_done=job.runs_done,
+                        last_status=job.last_status,
+                        last_run_at=job.last_run_at,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.error("Could not persist job state %s: %s", job.id, exc)
             logger.info(
                 "Scheduled job %s finished: %s deals, status=%s, next_run_at=%s",
                 job.id, total_deals, status, job.next_run_at,

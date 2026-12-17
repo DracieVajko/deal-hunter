@@ -35,13 +35,10 @@ class FacebookAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        try:
-            await self._goto_search(
-                page, query, filters, category, profile,
-                wait_until="networkidle", timeout=45000,
-            )
-        except PlaywrightError as e:
-            logger.debug(f"[{self.name}] Navigation error: {e}")
+        if not await self._navigate(
+            page, query, filters, category, profile,
+            wait_until="networkidle", timeout=45000,
+        ):
             return []
 
         blocked = await self.detect_block(page)

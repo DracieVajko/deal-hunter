@@ -97,6 +97,23 @@ class BaseAdapter(ABC):
         """Adapter-specific URL used when no profile supplies one."""
         return ""
 
+    async def _navigate(
+        self,
+        page: Page,
+        query: str,
+        filters: SearchFilters | None = None,
+        category: str = "any",
+        profile: SiteProfile | None = None,
+        **kwargs,
+    ) -> bool:
+        """Go to the search URL; return False (and log) on navigation failure."""
+        try:
+            await self._goto_search(page, query, filters, category, profile, **kwargs)
+            return True
+        except PlaywrightError as exc:
+            logger.debug(f"[{self.name}] Navigation error: {exc}")
+            return False
+
     async def _goto_search(
         self,
         page: Page,

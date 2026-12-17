@@ -45,10 +45,7 @@ class BazosAdapter(BaseAdapter):
         category: str = "any",
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
-        try:
-            await self._goto_search(page, query, filters, category, profile)
-        except PlaywrightError as e:
-            logger.debug(f"[{self.name}] Navigation error: {e}")
+        if not await self._navigate(page, query, filters, category, profile):
             return []
 
         blocked = await self.detect_block(page)

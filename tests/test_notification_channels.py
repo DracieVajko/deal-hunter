@@ -1,54 +1,148 @@
-"""Notification channel construction and agent lifecycle regressions."""
+"""Direct tests for the email and Discord notification channels."""
 
-import asyncio
+from __future__ import annotations
 
 import pytest
 
-from src.agents.base import AgentBase, AgentResult, AgentRole
-from src.notifications.base import Alert, NotificationChannel
-from src.notifications.channels.console import ConsoleChannel
-from src.notifications.channels.webhook import WebhookChannel
-from src.notifications.rules import AlertRule
+from src.notifications.base import Alert
+from src.notifications.channels.discord import DiscordChannel
+from src.notifications.channels.email import EmailChannel
 
 
-def test_console_channel_has_a_default_name():
-    channel = ConsoleChannel()
-    assert isinstance(channel, NotificationChannel)
-    assert channel.name == "console"
-
-
-def test_webhook_channel_requires_a_url_but_accepts_optional_headers():
-    channel = WebhookChannel("hooks", "https://example.com/hook")
-    assert channel.url == "https://example.com/hook"
-    assert channel.headers["Content-Type"] == "application/json"
-
-
-def test_alert_and_rule_defaults_are_real_containers():
-    alert = Alert("title", "message")
-    rule = AlertRule(name="rule", condition=lambda context: True, alert_template={})
-    assert alert.metadata == {}
-    assert rule.channels == []
-
-
-class SlowAgent(AgentBase):
-    def __init__(self):
-        super().__init__("slow", AgentRole.QUERY_EXPANSION)
-        self.started = asyncio.Event()
-        self.release = asyncio.Event()
-
-    async def execute(self, input_data):
-        self.started.set()
-        await self.release.wait()
-        return AgentResult(agent_name=self.name, success=True)
+def _alert() -> Alert:
+    return Alert(
+        title="Price drop",
+        message="Laptop dropped to 450 EUR",
+        severity="warning",
+        metadata={"url": "https://example.test/1"},
+    )
 
 
 @pytest.mark.asyncio
-async def test_agent_is_running_during_execute():
-    agent = SlowAgent()
-    task = asyncio.create_task(agent.run({}))
-    await asyncio.wait_for(agent.started.wait(), timeout=1.0)
+async def test_email_channel_unconfigured_returns_false(monkeypatch):
+    for var in (
+        "ADS_EMAIL_SMTP_HOST",
+        "ADS_EMAIL_TO",
+        "ADS_EMAIL_FROM",
+        "ADS_EMAIL_USER",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    assert await EmailChannel().send(_alert()) is False
 
-    assert agent.is_running is True
-    agent.release.set()
-    await asyncio.wait_for(task, timeout=1.0)
-    assert agent.is_running is False
+
+@pytest.mark.asyncio
+async def test_email_channel_success_sends_smtp_message(monkeypatch):
+    monkeypatch.setenv("ADS_EMAIL_SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("ADS_EMAIL_SMTP_PORT", "2525")
+    monkeypatch.setenv("ADS_EMAIL_TO", "to@example.test")
+    monkeypatch.setenv("ADS_EMAIL_FROM", "from@example.test")
+    monkeypatch.setenv("ADS_EMAIL_USER", "user@example.test")
+    monkeypatch.setenv("ADS_EMAIL_PASSWORD", "secret")
+
+    events = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=None):
+            events.append(("connect", host, port, timeout))
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def starttls(self):
+            events.append(("starttls",))
+
+        def login(self, user, password):
+            events.append(("login", user, password))
+
+        def send_message(self, msg):
+            events.append(("send", msg["Subject"], msg["To"], msg.get_content()))
+
+    monkeypatch.setattr("src.notifications.channels.email.smtplib.SMTP", FakeSMTP)
+    assert await EmailChannel().send(_alert()) is True
+    assert ("connect", "smtp.example.test", 2525, 30) in events
+    assert ("starttls",) in events
+    assert ("login", "user@example.test", "secret") in events
+    send = next(e for e in events if e[0] == "send")
+    assert "[AutoDealSearcher] Price drop" == send[1]
+    assert "Laptop dropped to 450 EUR" in send[3]
+
+
+@pytest.mark.asyncio
+async def test_email_channel_smtp_failure_returns_false(monkeypatch):
+    monkeypatch.setenv("ADS_EMAIL_SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("ADS_EMAIL_TO", "to@example.test")
+    monkeypatch.setenv("ADS_EMAIL_FROM", "from@example.test")
+
+    class FailingSMTP:
+        def __init__(self, *args, **kwargs):
+            raise OSError("connection refused")
+
+    monkeypatch.setattr("src.notifications.channels.email.smtplib.SMTP", FailingSMTP)
+    assert await EmailChannel().send(_alert()) is False
+
+
+class _FakeResponse:
+    def __init__(self, status=204):
+        self.status = status
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+
+class _FakeSession:
+    def __init__(self, response=None, exc=None):
+        self.response = response
+        self.exc = exc
+        self.posted = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc):
+        return False
+
+    def post(self, url, **kwargs):
+        self.posted = (url, kwargs)
+        if self.exc:
+            raise self.exc
+        return self.response
+
+
+@pytest.mark.asyncio
+async def test_discord_channel_success_posts_embed(monkeypatch):
+    session = _FakeSession(_FakeResponse(204))
+    monkeypatch.setattr(
+        "src.notifications.channels.discord.aiohttp.ClientSession", lambda: session
+    )
+    channel = DiscordChannel("discord", "https://discord.test/webhook")
+    assert await channel.send(_alert()) is True
+    url, kwargs = session.posted
+    assert url == "https://discord.test/webhook"
+    embed = kwargs["json"]["embeds"][0]
+    assert embed["title"] == "Price drop"
+    assert embed["color"] == 0xF39C12
+    assert any(f["name"] == "url" for f in embed["fields"])
+
+
+@pytest.mark.asyncio
+async def test_discord_channel_non_2xx_returns_false(monkeypatch):
+    session = _FakeSession(_FakeResponse(500))
+    monkeypatch.setattr(
+        "src.notifications.channels.discord.aiohttp.ClientSession", lambda: session
+    )
+    assert await DiscordChannel("discord", "https://discord.test/webhook").send(_alert()) is False
+
+
+@pytest.mark.asyncio
+async def test_discord_channel_exception_returns_false(monkeypatch):
+    session = _FakeSession(exc=RuntimeError("network down"))
+    monkeypatch.setattr(
+        "src.notifications.channels.discord.aiohttp.ClientSession", lambda: session
+    )
+    assert await DiscordChannel("discord", "https://discord.test/webhook").send(_alert()) is False

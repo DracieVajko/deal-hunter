@@ -27,6 +27,7 @@ SEARCH_ATTEMPTS = 3
 class EbayAdapter(BaseAdapter):
     name = "ebay"
     base_url = "https://www.ebay.de"
+    requires_login = True
     results_selector = ".srp-results"
     item_selector = ".s-card"
     supported_conditions: ClassVar[list[str]] = ["used", "refurbished", "new", "open_box"]

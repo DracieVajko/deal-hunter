@@ -69,7 +69,7 @@ class BrowserConfig(BaseModel):
     # memory and CPU. Has no effect when attached to an existing browser (CDP).
     block_images: bool = True
     # Sites that need a manual login on first run (adapter id list).
-    login_sites: list[str] = ["facebook"]
+    login_sites: list[str] = ["facebook", "ebay"]
 
 
 class StorageConfig(BaseModel):

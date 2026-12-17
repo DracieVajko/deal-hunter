@@ -7,7 +7,7 @@ from datetime import timedelta
 from src.storage.records import StoredDeal, _row_to_stored_deal
 from src.searcher.pricing import comparable_price
 from src.domain.deal import Deal
-from src.utils.time import today_iso, utcnow_iso
+from src.utils.time import today_iso, utcnow, utcnow_iso
 import json
 
 

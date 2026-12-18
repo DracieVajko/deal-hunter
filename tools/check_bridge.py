@@ -220,6 +220,21 @@ def main() -> int:
         "mcp variant: the bridge must load by path from an unrelated cwd",
     )
 
+    # Tool arguments that name an overlay key must reach apply_overlay, not be
+    # silently dropped (pages_per_site/max_rounds used to be accepted and ignored).
+    sys.path.insert(0, str(ROOT / "bridge"))
+    import deal_hunter_bridge  # noqa: E402
+
+    merged = deal_hunter_bridge.merged_overrides(
+        {"country": "CZ"},
+        {"pages_per_site": 1, "max_rounds": 1, "detail_enrichment": "off", "unknown_key": 2},
+    )
+    check(merged.get("country") == "CZ", "overrides: --overrides values are kept")
+    check(merged.get("pages_per_site") == 1, "overrides: a tool argument reaches the overlay")
+    check(merged.get("max_rounds") == 1, "overrides: max_rounds reaches the overlay")
+    check(merged.get("detail_enrichment") == "off", "overrides: detail_enrichment reaches the overlay")
+    check("unknown_key" not in merged, "overrides: unknown keys are still dropped")
+
     expect_error("search", {}, "MISSING_PROMPT")
     expect_error("search", {"prompt": "x", "condition": "broken"}, "BAD_ARGUMENT")
     expect_error("history", {"limit": "many"}, "BAD_ARGUMENT")

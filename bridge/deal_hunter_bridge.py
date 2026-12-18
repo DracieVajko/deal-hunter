@@ -122,6 +122,19 @@ def clean_overrides(raw: dict | None) -> dict:
     return clean
 
 
+def merged_overrides(base: dict | None, args: dict | None) -> dict:
+    """Plugin settings plus per-call arguments that name an overlay key.
+
+    The manifest advertises ``pages_per_site``, ``max_rounds`` and
+    ``detail_enrichment`` on ``deals_search``, but only ``--overrides`` used to
+    reach :func:`apply_overlay`; passing them as tool arguments was silently
+    ignored. Merging them here keeps one overlay path for both callers.
+    """
+    merged = dict(base or {})
+    merged.update(clean_overrides(args))
+    return merged
+
+
 def apply_overlay(config, overrides: dict) -> list[str]:
     """Apply plugin overrides to a loaded config and return what changed.
 
@@ -767,6 +780,8 @@ def tool_search(engine: Engine, args: dict) -> dict:
     if isinstance(sites, str):
         sites = [s.strip() for s in sites.split(",") if s.strip()]
 
+    # Overlay-named tool arguments count for this call, not just --overrides.
+    engine.overrides = merged_overrides(engine.overrides, args)
     engine.config()
     engine.patch_search_loader()
 

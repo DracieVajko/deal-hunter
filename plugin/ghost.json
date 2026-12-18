@@ -2,7 +2,7 @@
   "schemaVersion": 3,
   "id": "deal-hunter",
   "name": "Deal Hunter",
-  "description": "Find, compare and track real listings from Slovak, Czech, German and Dutch shops and marketplaces such as Alza, Bazos, Nay, Amazon.de, NKON and eBay. Opens a real browser, normalises prices to EUR including shipping, keeps price history, and writes Markdown or JSON reports. It needs no model of its own: it returns the listings with their links and the chat judges them.",
+  "description": "Find, compare and track real listings from Slovak, Czech, German and Dutch shops and marketplaces. Opens a real browser, normalises prices to EUR with shipping, keeps price history and writes reports. No model needed: the chat judges the listings.",
   "whenToUse": "Use when the user wants to find or compare a product they intend to buy, check what a marketplace currently offers, ask what was found earlier, look at price history or price drops for a listing, keep a watchlist with target prices, or read a previous search report.",
   "icon": "assets/icon.png",
   "version": "0.2.1",

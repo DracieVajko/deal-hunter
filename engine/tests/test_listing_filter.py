@@ -3,6 +3,7 @@
 from src.searcher.listing_filter import (
     excluded_by_form_factor,
     is_laptop_title,
+    is_wanted_ad,
     wants_mini_pc_form_factor,
 )
 
@@ -36,3 +37,22 @@ def test_mini_pc_hint_detection():
     assert wants_mini_pc_form_factor(MINI_PC_PROMPT)
     assert wants_mini_pc_form_factor("barebone with OCuLink")
     assert not wants_mini_pc_form_factor("dji drone under 350")
+
+
+def test_wanted_ads_are_detected_across_languages():
+    for title in (
+        "Kúpim nefunkčný iPhone 13 Mini",
+        "Kupim Iphone 13 biely",
+        "KÚPIM 32GB (2x16GB) DDR5 RAM 6000MHz",
+        "Hľadám 27 palcový monitor",
+        "Looking for RTX 4090",
+        "Wanted: iPhone 13",
+        "[Kúpim] bicykel",
+    ):
+        assert is_wanted_ad(title), title
+    for title in (
+        "Predám iPhone 13 128GB",
+        "ROG Swift PG279QM, 1440p, 27\", 240Hz",
+        "CORSAIR Vengeance DDR5 32GB",
+    ):
+        assert not is_wanted_ad(title), title

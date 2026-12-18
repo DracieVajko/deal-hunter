@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from src.storage.records import RunRecord
 from src.utils.time import utcnow_iso
 
 
-class RunStoreMixin:
-    db: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import DatabaseHost as _Host
+else:
+    _Host = object
+
+
+class RunStoreMixin(_Host):
     def create_run(self, run_id: str, prompt: str, condition: str, category: str) -> None:
         self.db["runs"].insert({
             "id": run_id,

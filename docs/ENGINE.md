@@ -45,6 +45,17 @@ Live database sits at `state/deals.db` (packaged plugin: install-root `state/`).
 migrations in `src/storage/schema.py`. Price sightings are recorded by the bridge for every
 listing a search returns, and `deals_prices backfill` seeds a baseline from stored deals.
 
+## Typing contracts for mixins
+
+The storage stores (`src/storage/stores/*`) and the output renderers
+(`src/output/{analysis,report}.py`) are mixins composed into `StorageManager`
+and `ResultProcessor`. Their shared state is declared as a Protocol host
+(`src/storage/stores/host.py`, `src/output/host.py`) which each mixin inherits
+**only under `TYPE_CHECKING`** (`_Host = object` at runtime). mypy therefore sees
+`self.db`, `self.llm`, `self.full_config` and the cross-mixin helpers with real
+types, while the runtime MRO is unchanged. `python tools/check_types.py` must stay
+clean; do not replace this with `Any` or `type: ignore`.
+
 ## Bridge overrides
 
 `bridge/runtime_patches.py` patches exactly six symbols: `LLMClient._chat` (returns empty),

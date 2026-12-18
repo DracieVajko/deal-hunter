@@ -14,7 +14,7 @@ import logging
 import re
 import statistics
 from dataclasses import dataclass, field
-from typing import Any, ClassVar
+from typing import ClassVar
 
 from src.config.models import Condition
 from src.domain.deal import Deal
@@ -82,10 +82,15 @@ class DealAnalysis:
     also_at: list[dict] = field(default_factory=list)
 
 
-class AnalysisMixin:
-    llm: Any
-    domain_override: Any
-    draft_dir: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.output.host import AnalysisHost as _Host
+else:
+    _Host = object
+
+
+class AnalysisMixin(_Host):
     """Analysis and scoring methods for :class:`ResultProcessor`."""
 
     # Scoring rows every domain has, and the one row only computer enables.
@@ -223,6 +228,8 @@ class AnalysisMixin:
         Batching keeps the cost predictable: a 20-result run needs three calls
         instead of twenty, and the model can compare listings to each other.
         """
+        if self.llm is None:
+            return []
         lines = []
         for index, analysis in enumerate(analyses):
             deal = analysis.deal

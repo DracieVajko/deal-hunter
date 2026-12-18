@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import json
 from src.utils.time import utcnow_iso
 
 
-class AlertRuleStoreMixin:
-    db: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import DatabaseHost as _Host
+else:
+    _Host = object
+
+
+class AlertRuleStoreMixin(_Host):
     def save_price_alert_rule(
         self,
         url: str,

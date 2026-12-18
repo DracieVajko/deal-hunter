@@ -111,6 +111,12 @@ def main() -> int:
 
     reports = expect_ok("reports", {"limit": 5})
     check("directory" in reports, "reports: directory is required")
+    expect_error(
+        "reports",
+        {"read": True, "path": str(ROOT / "engine" / "requirements.txt")},
+        "BAD_ARGUMENT",
+    )
+    expect_error("reports", {"read": True, "path": "../../engine/.env"}, "BAD_ARGUMENT")
 
     deals = history.get("deals") or []
     if deals:
@@ -220,8 +226,59 @@ def main() -> int:
         "mcp variant: the bridge must load by path from an unrelated cwd",
     )
 
+    # Tool arguments that name an overlay key must reach apply_overlay, not be
+    # silently dropped (pages_per_site/max_rounds used to be accepted and ignored).
+    sys.path.insert(0, str(ROOT / "bridge"))
+    import deal_hunter_bridge  # noqa: E402
+
+    merged = deal_hunter_bridge.merged_overrides(
+        {"country": "CZ"},
+        {"pages_per_site": 1, "max_rounds": 1, "detail_enrichment": "off", "unknown_key": 2},
+    )
+    check(merged.get("country") == "CZ", "overrides: --overrides values are kept")
+    check(merged.get("pages_per_site") == 1, "overrides: a tool argument reaches the overlay")
+    check(merged.get("max_rounds") == 1, "overrides: max_rounds reaches the overlay")
+    check(merged.get("detail_enrichment") == "off", "overrides: detail_enrichment reaches the overlay")
+    check("unknown_key" not in merged, "overrides: unknown keys are still dropped")
+
+    # DEAL_HUNTER_CONFIG must reach the engine's own search loader, not just the
+    # bridge's reads: run_search calls _load_config() with no arguments.
+    import os
+    import tempfile
+    from pathlib import Path as _Path
+
+    with tempfile.TemporaryDirectory() as tmp:
+        marker_db = _Path(tmp) / "marker.db"
+        text = (ROOT / "engine" / "config.yaml").read_text(encoding="utf-8")
+        text = text.replace('  db_path: "../state/deals.db"', f'  db_path: "{marker_db.as_posix()}"')
+        config_file = _Path(tmp) / "config.yaml"
+        config_file.write_text(text, encoding="utf-8")
+        previous = os.environ.get("DEAL_HUNTER_CONFIG")
+        os.environ["DEAL_HUNTER_CONFIG"] = str(config_file)
+        engine_module = deal_hunter_bridge.Engine(ROOT / "engine")
+        try:
+            engine_module.patch_search_loader()
+            import importlib
+
+            loaded = importlib.import_module("src.cli.app")._load_config()
+            check(
+                _Path(loaded.storage.db_path) == marker_db,
+                "overrides: a search must load DEAL_HUNTER_CONFIG, not engine/config.yaml",
+            )
+        finally:
+            engine_module.restore_cwd()
+            if previous is None:
+                os.environ.pop("DEAL_HUNTER_CONFIG", None)
+            else:
+                os.environ["DEAL_HUNTER_CONFIG"] = previous
+
     expect_error("search", {}, "MISSING_PROMPT")
     expect_error("search", {"prompt": "x", "condition": "broken"}, "BAD_ARGUMENT")
+    expect_error("search", {"prompt": "x", "max_price": 0}, "BAD_ARGUMENT")
+    expect_error("search", {"prompt": "x", "max_price": -10}, "BAD_ARGUMENT")
+    expect_error("search", {"prompt": "x", "min_price": -1}, "BAD_ARGUMENT")
+    expect_error("search", {"prompt": "x", "min_price": 500, "max_price": 100}, "BAD_ARGUMENT")
+    expect_error("search", {"prompt": "x", "sites": ["doesnotexist"]}, "BAD_ARGUMENT")
     expect_error("history", {"limit": "many"}, "BAD_ARGUMENT")
     expect_error("deal", {"url": "https://example.invalid/nothing"}, "DEAL_NOT_FOUND")
     expect_error("nope", {}, "UNKNOWN_TOOL")

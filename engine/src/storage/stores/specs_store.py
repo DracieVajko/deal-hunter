@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import json
 from src.utils.time import utcnow_iso
 
 
-class SpecsStoreMixin:
-    db: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import DatabaseHost as _Host
+else:
+    _Host = object
+
+
+class SpecsStoreMixin(_Host):
     def save_item_specs(
         self,
         item_name: str,

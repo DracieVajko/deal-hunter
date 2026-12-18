@@ -13,7 +13,7 @@ def _sessions_dir() -> Path:
     """Cookie files live with the rest of the user's state.
 
     ``DEAL_HUNTER_SESSIONS`` is set by the bridge to the database's folder, so a
-    copied or replaced engine keeps the logins; the default keeps standalone
+    copied or replaced engine keeps the logins; the default keeps direct
     engine use working.
     """
     configured = os.environ.get("DEAL_HUNTER_SESSIONS", "").strip()

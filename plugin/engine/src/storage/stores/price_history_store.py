@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import logging
 
 import json
@@ -17,9 +15,15 @@ from src.utils.time import utcnow, utcnow_iso, utcnow_stamp
 logger = logging.getLogger(__name__)
 
 
-class PriceHistoryStoreMixin:
-    db: Any
-    _upsert_deal: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import PriceHistoryHost as _Host
+else:
+    _Host = object
+
+
+class PriceHistoryStoreMixin(_Host):
     def record_price_sighting(self, deal: Deal, run_id: str) -> int | None:
         """Record a price sighting in price_history table."""
         # price_history.deal_id is NOT NULL, so the deal row must exist first.

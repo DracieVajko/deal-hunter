@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import re
 
+from src.text.normalize import fold
+
 # Brand/model lines that are always laptops or notebooks. Generic words
 # ("laptop", "notebook") use word boundaries; brand lines are matched as
 # substrings because listings often glue them to a model number.
@@ -82,6 +84,25 @@ def wants_mini_pc_form_factor(prompt: str | None) -> bool:
     """Return True when the request explicitly asks for a mini PC/barebone."""
     text = (prompt or "").lower()
     return any(hint in text for hint in MINI_PC_HINTS)
+
+
+_WANTED_AD_PATTERN = re.compile(
+    r"^\s*(?:[\[\(\-–—•*]+\s*)?(?:"
+    r"kupim|koupim|kupujeme|koupime|hladam|zhanam|shanim|"
+    r"chcem kupit|chcu kupit|looking for|wanted|wtb|szukam|pragn[eę]|suche|kaufe"
+    r")\b",
+    re.IGNORECASE,
+)
+
+
+def is_wanted_ad(title: str | None) -> bool:
+    """True for a "wanted to buy" ad rather than an item for sale.
+
+    Classifieds fill up with "Kúpim…" / "Hľadám…" posts. They are offers to
+    buy from the reader, not products to compare, so every search surface
+    drops them regardless of what the user's prompt says.
+    """
+    return bool(_WANTED_AD_PATTERN.search(fold(title or "")))
 
 
 def excluded_by_form_factor(prompt: str | None, title: str | None) -> bool:

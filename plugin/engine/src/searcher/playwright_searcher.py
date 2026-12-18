@@ -20,7 +20,7 @@ from src.searcher.adapters.base import SiteBlockedError
 from src.searcher.anti_bot import detect_block, retry_with_backoff
 from src.searcher.filter_engine import FilterEngine
 from src.searcher.filters import SearchFilters
-from src.searcher.listing_filter import excluded_by_form_factor
+from src.searcher.listing_filter import excluded_by_form_factor, is_wanted_ad
 from src.searcher.pagination import scrape_pages
 from src.searcher.pricing import (
     BundleTerms,
@@ -455,10 +455,11 @@ class PlaywrightSearcher:
                 deal
                 for deal in all_deals
                 if not excluded_by_form_factor(prompt, deal.title)
+                and not is_wanted_ad(deal.title)
             ]
             if len(all_deals) != before:
                 logger.info(
-                    "Dropped %d laptop/notebook listing(s) for a mini-PC request",
+                    "Dropped %d wrong-form-factor or wanted listing(s)",
                     before - len(all_deals),
                 )
 
@@ -642,7 +643,10 @@ class PlaywrightSearcher:
                 try:
                     result = await self._search_one_site(site, query, category, filters)
                 except Exception as exc:
-                    logger.exception(f"[{site.name}] Search error")
+                    logger.warning(
+                        "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
+                    )
+                    logger.debug("[%s] Search error details", site.name, exc_info=True)
                     self._skipped_sites.append(
                         {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
                     )
@@ -676,7 +680,10 @@ class PlaywrightSearcher:
                 result = await self._search_one_site(site, query, category, filters)
                 result_by_site[site.name] = _deals_of(result, site.name)
             except Exception as exc:
-                logger.exception(f"[{site.name}] Search error")
+                logger.warning(
+                    "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
+                )
+                logger.debug("[%s] Search error details", site.name, exc_info=True)
                 self._skipped_sites.append(
                     {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
                 )
@@ -936,14 +943,20 @@ class PlaywrightSearcher:
             # Re-raise so _search_one_site can retry on a fresh page/browser.
             if "TargetClosedError" in type(e).__name__ or "has been closed" in str(e):
                 raise BrowserCrashError(f"{site.name}: {e}") from e
-            logger.exception(f"[{site.name}] Search error")
+            logger.warning(
+                "[%s] Search failed: %s: %s", site.name, type(e).__name__, e
+            )
+            logger.debug("[%s] Search error details", site.name, exc_info=True)
             reason = f"search failed: {type(e).__name__}: {e}"
             self.health.record_search_result(
                 site.name, False, 0, (time.perf_counter() - started) * 1000
             )
             return SiteSearchResult([], reason=reason)
         except Exception as exc:
-            logger.exception(f"[{site.name}] Search error")
+            logger.warning(
+                "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
+            )
+            logger.debug("[%s] Search error details", site.name, exc_info=True)
             reason = f"search failed: {type(exc).__name__}: {exc}"
             self.health.record_search_result(
                 site.name, False, 0, (time.perf_counter() - started) * 1000

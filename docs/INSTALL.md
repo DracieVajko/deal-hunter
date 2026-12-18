@@ -5,9 +5,7 @@ or configure — the engine scrapes and the agent that called the tool judges.
 
 ## 1. Engine dependencies
 
-The engine is Python. Use 3.11–3.13 if you can — the project declares that range, and the
-machine used for this port runs 3.14, where the read paths work but the browser-heavy paths
-are outside the project's stated support.
+The engine is Python, supported on 3.11–3.13 (this machine runs 3.12).
 
 ```bash
 cd engine
@@ -56,7 +54,7 @@ ghost_forge_pack({ dir: '<...>/DealHunter/plugin' })
 ghost_forge_install({ dir: '<...>/DealHunter/plugin' })
 ```
 
-Add an icon when asked — none is set, and a placeholder must not be shipped.
+The manifest ships its own icon (`plugin/assets/icon.png`); Forge reuses it.
 
 **Without Forge** (what this repository ships): build the unsigned package and import it by hand.
 
@@ -69,8 +67,8 @@ signed or schema-validated by Cindy's packer. Import it from Cindy's plugin page
 or drag the file in). If the importer refuses an unsigned local package, use the Forge path above;
 the source is identical.
 
-Known id: `deal-hunter`, command: `deals`, version `0.2.1`, `minCindyVersion 0.1.143`
-(the host that was inspected).
+Known id: `deal-hunter`, command: `deals`, version `0.2.1`, `minCindyVersion 0.1.143`.
+The public market currently serves 0.1.4; 0.2.1 was submitted for review on 2026-12-18.
 
 After install, open the plugin's settings and:
 

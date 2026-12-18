@@ -12,6 +12,10 @@ and more. Prices are normalised to EUR including shipping, and every listing com
 with its link. The surfaces need no model of their own: the calling agent (Cindy chat, Claude,
 Codex, ChatGPT, …) judges and ranks the listings.
 
+Current plugin build: **0.2.1** (market availability 0.1.4; 0.2.1 submitted for review on
+2026-12-18). The engine suite has **895 passing tests, 11 skipped**, plus 27 browser UI tests;
+the connector checks are `check_bridge` 168, `check_manifest` 190 and `smoke.mjs` 55.
+
 ## Surfaces
 
 | Surface | Location | Works in | Auth |
@@ -63,6 +67,7 @@ node plugin/tests/smoke.mjs
 python plugin/tests/check_manifest.py
 python tools/check_bridge.py
 python tools/sync_payload.py --check
+python tools/check_types.py
 ```
 
 Install the plugin in Cindy (Forge path `ghost_forge_pack` / `ghost_forge_install`, or
@@ -151,6 +156,8 @@ workers never leak one call's mode into the next. See
   first runs or HTTP webhooks.
 - This runs native code (Python + Playwright) on the computer where it is installed;
   there is no hosted service.
+- The engine's Typer CLI is a development surface for the engine and its tests, not a
+  standalone product to install.
 
 ## Documentation
 
@@ -158,6 +165,7 @@ workers never leak one call's mode into the next. See
 - [`docs/HOSTS.md`](docs/HOSTS.md) — Claude, Codex, Cursor, ChatGPT, n8n, MCP/HTTP setup
 - [`docs/SETTINGS.md`](docs/SETTINGS.md) — every setting and what it overrides
 - [`docs/AUTOMATIONS.md`](docs/AUTOMATIONS.md) — scheduled checks through Cindy or host schedulers
+- [`docs/ENGINE.md`](docs/ENGINE.md) — engine internals, bridge contract and typing notes
 - [`docs/AGENTS-plugin.md`](docs/AGENTS-plugin.md) — plugin maintainer invariants
 - [`SECURITY_AUDIT_REPORT.md`](SECURITY_AUDIT_REPORT.md) — security review of the connector surfaces
 
@@ -176,8 +184,10 @@ python tools/sync_payload.py --check
 python tools/check_types.py
 ```
 
-GitHub Actions runs the engine type-check and test suite. Dependabot keeps pip and
-GitHub Actions dependencies updated with a 7-day cooldown.
+GitHub Actions runs `mypy src` and the engine test suite, then the connector checks
+(`sync_payload --check`, `check_manifest`, `check_bridge`, the Node syntax checks and
+`smoke.mjs`). The multi-browser dashboard UI suite takes minutes and is run separately.
+Dependabot keeps pip and GitHub Actions dependencies updated with a 7-day cooldown.
 
 ## Contributing, license, security
 

@@ -18,7 +18,7 @@ does can corrupt your engine config, and clearing a setting falls straight back 
 |---|---|---|
 | `engine_dir` | empty → the `engine/` inside the plugin | Folder with `src/cli/app.py`. Point it at another checkout to share one database between the plugin and the engine's own CLI. |
 | `python_exe` | empty → `python` (Windows) / `python3` | Interpreter that runs the engine. Set a full path when Python is not on PATH; the error code `PYTHON_NOT_FOUND` means this one. |
-| `config_file` | empty → `config.yaml` | Config file relative to the engine folder. Read only. |
+| `config_file` | empty → `config.yaml` | Config file relative to the engine folder. Read only; searches load this same file (not only the read-only tools). |
 | `log_level` | `INFO` | `WARNING`, `INFO`, `DEBUG`. INFO is what makes a long search visibly alive (the worker turns log lines into progress). |
 | `search_timeout_minutes` | `15` | Hard ceiling for one search. Cindy caps a Node call at 15 minutes, so this cannot usefully go higher. |
 
@@ -29,8 +29,8 @@ does can corrupt your engine config, and clearing a setting falls straight back 
 | `country` | `search.user_country` | `SK`, `CZ`, `DE`, `EU`. Decides which shops are local and how shipping is folded into the price. |
 | `winners` | `search.winners_count` | How many top picks a report highlights. Not a cut-off — every listing that passes the filters is still in the report. |
 | `max_sites` | `search.max_sites` | Cap on shops opened per search. `0`/empty means no cap. The single best knob for a slow first run. |
-| `pages_per_site` | `search.pages_per_site` | Result pages read per shop. 1 is fastest; 3 is the engine default. |
-| `max_rounds` | `search.max_rounds` | Refinement rounds. **1 is the sane default**: each extra round re-scrapes and cannot add model judgement, because none is called. |
+| `pages_per_site` | `search.pages_per_site` | Result pages read per shop. 1 is fastest; 3 is the engine default. Also accepted per `deals_search` call. |
+| `max_rounds` | `search.max_rounds` | Refinement rounds. **1 is the sane default**: each extra round re-scrapes and cannot add model judgement, because none is called. Also accepted per `deals_search` call. |
 | `domain` | `output.domain` | Force a product domain (`computer`, `phone`, `bike`, `car`, `furniture`, `generic`). Empty auto-detects. |
 | `condition_default` | `search.default_filters.condition` | Default condition when a request does not state one. |
 | `detail_enrichment` | `ADS_BAZOS_DETAILS` | `on` reads every listing's detail page (richer specs, much slower); `off` keeps title and card price only. |
@@ -45,10 +45,8 @@ no model answer, ranking is by price, and the report uses heuristic scoring. The
 the tool judges the listings itself; that is the point of the plugin.
 
 That path is also the fastest and the safest: nothing is invented, nothing leaves the machine, and
-no step waits for a connection that will not come. A bazos search that took minutes while every
-configured provider timed out finished in **21 seconds** on this machine with model calls
-intercepted, and returned 20 real listings. (That measurement was made while the old `llm_mode`
-switch still existed; the shipped path is the same interception, now with no switch.)
+no step waits for a connection that will not come. Measured on this machine (2026-12-18): a one-shop
+search finishes in about 7–9 s on bazos and 13–28 s on alza once the page and round caps are 1.
 
 The engine's own CLI still honours its model chain. If you run the development CLI (`python -m src.cli`) from `engine/`
 directly, that is its business, not the plugin's.

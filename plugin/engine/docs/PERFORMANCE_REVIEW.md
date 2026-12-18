@@ -1,5 +1,10 @@
 # Performance & portability review
 
+> Historical note: the Rust workspace and standalone desktop app discussed below
+> were removed on 2026-12-18. Deal Hunter now ships as a Cindy plugin, a stdio
+> MCP server, an HTTP/OpenAPI server and an agent skill over the Python engine.
+> The measurements in section 7 were taken on the current tree.
+
 Where the time, CPU and RAM of this project actually go, what was changed in
 this pass, and what a Rust rewrite would (and would not) buy. Figures marked
 *estimate* are reasoning from the code and typical Chromium/Python footprint,

@@ -41,7 +41,8 @@ surfaces. It:
 
 - resolves the engine directory, loads `engine/config.yaml` and applies plugin overrides in
   memory;
-- exposes 12 tools, each returning one JSON object on stdout;
+- exposes 12 tools, each returning one JSON object on stdout (the Cindy manifest
+  adds `deals_configure`, a plugin-local settings tool, for 13);
 - runs searches in deterministic no-model mode: `runtime_patches.py` intercepts
   `LLMClient._chat`, keeps keyword filters and price order, and returns every listing the
   run saw in `candidates` with links;
@@ -55,7 +56,8 @@ surfaces. It:
 Live state lives under `state/` beside `engine/` (git-ignored): `state/deals.db`,
 `state/reports/`, `state/backup/`, `state/watchlist.json`, `state/sessions/`. The packaged
 plugin rewrites engine paths so its writable state lands in the plugin install root, outside
-the package, and survives updates.
+the package, and survives updates. `engine/config.yaml` is a tracked template with
+state-relative paths; `engine/.env` stays local and ignored.
 
 ## Ownership boundary
 

@@ -129,9 +129,9 @@ inspected or printed.
 ## F. Verification
 
 - `engine` test suite (excluding slow multi-browser `tests/test_dashboard_ui.py`):
-  **894 passed, 11 skipped** in 1m29s.
+  **895 passed, 11 skipped** in 1m29s.
 - `tests/test_dashboard_ui.py` (27 Chromium/Firefox/WebKit tests): **27 passed** in 4m23s.
-- Totals for the final tree: **921 passed, 11 skipped**.
+- Totals for the final tree: **922 passed, 11 skipped**.
 - Connector checks: `node plugin/tests/smoke.mjs` 55 checks OK;
   `python plugin/tests/check_manifest.py` 190 checks OK; `python tools/check_bridge.py`
   168 checks OK; `python tools/sync_payload.py --check` up to date.

@@ -4,8 +4,8 @@ One engine, four transports. Pick the row that matches the app you are in.
 
 | Transport | Works in | Auth | Notes |
 |---|---|---|---|
-| **Cindy plugin** (`plugin/`) | Cindy | none (local) | Bundled engine, settings page, recommendations. The full experience. |
-| **stdio MCP** (`variants/mcp/deal_hunter_mcp.py`) | Claude Desktop, Claude Code, Codex, Cursor, Windsurf, Zed, Continue, Gemini CLI, Open WebUI, LibreChat | none (local process) | 12 tools, no server to babysit. |
+| **Cindy plugin** (`plugin/`) | Cindy | none (local) | Bundled engine, settings page, recommendations; 13 tools (the extra one writes plugin settings). |
+| **stdio MCP** (`variants/mcp/deal_hunter_mcp.py`) | Claude Desktop, Claude Code, Codex, Cursor, Windsurf, Zed, Continue, Gemini CLI, Open WebUI, LibreChat | none (local process) | 12 tools (no `deals_configure`: outside Cindy there is no settings store), no server to babysit. |
 | **HTTP + OpenAPI** (`variants/http/deal_hunter_http.py`) | ChatGPT (custom GPT Actions), n8n, Make, Zapier, any framework that takes an OpenAPI spec | bearer token | Needs a tunnel to be reachable from the internet. |
 | **Skill** (`variants/claude-skill/`) | Claude Code, Codex, any agent with a skills folder | none | No server at all: the agent runs the bridge CLI. |
 

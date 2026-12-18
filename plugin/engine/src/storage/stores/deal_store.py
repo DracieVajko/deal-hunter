@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from datetime import timedelta
 
 from src.storage.records import StoredDeal, _row_to_stored_deal
@@ -13,9 +11,15 @@ from src.utils.time import today_iso, utcnow, utcnow_iso
 import json
 
 
-class DealStoreMixin:
-    db: Any
-    _insert_price_sighting: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import DealStoreHost as _Host
+else:
+    _Host = object
+
+
+class DealStoreMixin(_Host):
     def get_deal(self, url: str) -> StoredDeal | None:
         """Alias for get_deal_by_url (backward compatibility)."""
         return self.get_deal_by_url(url)

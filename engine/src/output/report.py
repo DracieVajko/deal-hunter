@@ -8,8 +8,6 @@ optional sections (shops searched, price alerts, filtered-out listings).
 
 from __future__ import annotations
 
-from typing import Any
-
 import logging
 
 from src.config.models import Condition
@@ -44,14 +42,15 @@ VERDICT_LABELS = {
 }
 
 
-class ReportMixin:
-    llm: Any
-    full_config: Any
-    _populate_cross_site_links: Any
-    _collect_sources: Any
-    _format_effective_price: Any
-    _price_marker: Any
-    _price_breakdown: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.output.host import ReportHost as _Host
+else:
+    _Host = object
+
+
+class ReportMixin(_Host):
     """Markdown rendering methods for :class:`ResultProcessor`."""
 
     async def _llm_pick_winners(self, relevant, prompt):

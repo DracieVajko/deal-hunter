@@ -125,8 +125,15 @@ async def build_context(
     return SearchContext(config, llm, storage, browser_mgr, processor)
 
 
-async def _price_alerts(storage: StorageManager) -> list[dict]:
-    """Run price-drop, new-low, and fake-promo checks."""
+async def _price_alerts(
+    storage: StorageManager, urls: set[str] | None = None
+) -> list[dict]:
+    """Run price-drop, new-low, and fake-promo checks for one run.
+
+    ``urls`` scopes the result to the listings this run actually saw. Without
+    it every historical alert in the database was attached to every report
+    (and to the tool reply), which grew without bound and buried the result.
+    """
     alerts: list[dict] = []
     try:
         from src.intelligence.price_tracker import PriceTracker
@@ -136,15 +143,27 @@ async def _price_alerts(storage: StorageManager) -> list[dict]:
         objects.extend(tracker.check_price_drops(threshold_pct=5.0, days=7))
         objects.extend(tracker.check_new_lows(days=30))
         objects.extend(tracker.check_fake_promos(threshold_pct=30.0, days=30))
-        alerts = [
-            {
-                "title": a.title,
-                "message": a.message,
-                "severity": a.severity,
-                "metadata": a.metadata,
-            }
-            for a in objects
-        ]
+        seen: set[tuple[str, str]] = set()
+        for a in objects:
+            metadata = a.metadata if isinstance(a.metadata, dict) else {}
+            url = str(metadata.get("url") or "")
+            if urls is not None and url not in urls:
+                continue
+            key = (a.title, url)
+            if key in seen:
+                continue
+            seen.add(key)
+            alerts.append(
+                {
+                    "title": a.title,
+                    "message": a.message,
+                    "severity": a.severity,
+                    "metadata": a.metadata,
+                }
+            )
+        if len(alerts) > 50:
+            logger.warning("Keeping 50 of %d price alerts for this run", len(alerts))
+            alerts = alerts[:50]
     except Exception as exc:  # noqa: BLE001 - best-effort stage must not lose the run
         logger.warning("Price tracking unavailable: %s", exc)
     return alerts
@@ -234,8 +253,8 @@ async def run_pipeline(
     for deal in deals:
         ctx.storage.save_deal(deal)
 
-    # Price tracking alerts
-    alerts = await _price_alerts(ctx.storage)
+    # Price tracking alerts, scoped to what this run actually saw.
+    alerts = await _price_alerts(ctx.storage, {deal.url for deal in deals})
 
     # Alert rules
     await _evaluate_alert_rules(ctx.config, ctx.storage)
@@ -243,7 +262,7 @@ async def run_pipeline(
     # Save results
     target_dir = output_dir or ctx.config.output.directory
     if alerts:
-        json_path, md_path = await ctx.processor.save_results(
+        saved = await ctx.processor.save_results(
             deals,
             target_dir,
             prompt=prompt,
@@ -251,15 +270,23 @@ async def run_pipeline(
             price_alerts=alerts,
         )
     else:
-        json_path, md_path = await ctx.processor.save_results(
+        saved = await ctx.processor.save_results(
             deals,
             target_dir,
             prompt=prompt,
             site_plan=site_plan,
         )
+    if hasattr(saved, "json_path"):
+        json_path, md_path = saved.json_path, saved.md_path
+        reported_deals = [analysis.deal for analysis in saved.relevant]
+    else:  # a test double may still return the old (json_path, md_path) tuple
+        json_path, md_path = saved
+        reported_deals = deals
 
+    # The report holds the analysed, filtered list; reporting the raw scrape
+    # count here made "Found 20 deals" disagree with the 10 in the report.
     return SearchResult(
-        deals=deals,
+        deals=reported_deals,
         sites=list(sites) if sites else [],
         json_path=json_path,
         md_path=md_path,

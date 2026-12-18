@@ -16,6 +16,7 @@ from src.llm.protocols import DealLike
 from src.searcher.listing_filter import (
     MINI_PC_HINTS,
     excluded_by_form_factor,
+    is_wanted_ad,
     wants_mini_pc_form_factor,
 )
 from src.searcher.pricing import extract_price_signals, validate_price_classification
@@ -39,7 +40,7 @@ class SearcherDealStrategy:
 
         max_price: float | None = None
         match = re.search(
-            r"\b(?:pod|do|under|below|max|bis|up to|su)\s+(\d[\d\s.,]*)",
+            r"\b(?:pod|do|za|for|under|below|max|bis|up to|su)\s+(\d[\d\s.,]*)",
             prompt_lower,
         )
         if match:
@@ -108,6 +109,10 @@ class SearcherDealStrategy:
                 if price < max_price * 0.1:
                     continue
             if not accessory_requested and accessory_pattern.search(title):
+                continue
+            if accessory_requested and not accessory_pattern.search(title):
+                continue
+            if is_wanted_ad(title):
                 continue
             if component_pattern.search(title):
                 continue

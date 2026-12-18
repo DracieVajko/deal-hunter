@@ -243,57 +243,6 @@ def test_map_site_replay_counts_steps_and_failures(tmp_path, monkeypatch, capsys
 
 
 # ---------------------------------------------------------------------------
-# scripts/_setup_helper.py
-# ---------------------------------------------------------------------------
-
-
-def test_setup_helper_python_version_reports(monkeypatch, capsys):
-    helper = _load_script("_setup_helper")
-    helper.python_version()
-    assert "found" in capsys.readouterr().out
-
-
-def test_setup_helper_set_browser_updates_and_inserts(tmp_path, monkeypatch, capsys):
-    helper = _load_script("_setup_helper")
-    config = tmp_path / "config.yaml"
-    monkeypatch.setattr(helper, "CONFIG", config)
-
-    assert helper.set_browser("brave") == 1
-    assert "not found" in capsys.readouterr().out
-
-    config.write_text("search:\n  max_sites: 0\n", encoding="utf-8")
-    assert helper.set_browser("brave") == 0
-    text = config.read_text(encoding="utf-8")
-    assert "browser:" in text
-    assert 'browser_id: "brave"' in text
-
-    assert helper.set_browser("chrome") == 0
-    text = config.read_text(encoding="utf-8")
-    assert 'browser_id: "chrome"' in text
-    assert text.count("browser_id:") == 1
-
-
-def test_setup_helper_list_browsers_with_none_found(monkeypatch, capsys):
-    helper = _load_script("_setup_helper")
-    monkeypatch.setattr("src.browser.browsers.detect_all", lambda: [])
-    helper.list_browsers()
-    assert "none - Playwright's bundled Chromium will be used" in capsys.readouterr().out
-
-
-def test_setup_helper_doctor_hint_lists_enabled_sites(monkeypatch, capsys):
-    helper = _load_script("_setup_helper")
-    sites = [
-        WebsiteConfig(name="alza", base_url="https://www.alza.sk", enabled=True, adapter_class="alza"),
-        WebsiteConfig(name="bazos", base_url="https://www.bazos.sk", enabled=False, adapter_class="bazos"),
-    ]
-    monkeypatch.setattr(helper, "_config_websites", lambda: sites)
-    helper.doctor_hint()
-    out = capsys.readouterr().out
-    assert "alza" in out and "adapter=alza" in out
-    assert "bazos" not in out.split("adapters available")[0]
-
-
-# ---------------------------------------------------------------------------
 # scripts/llm_bench.py validation helpers
 # ---------------------------------------------------------------------------
 

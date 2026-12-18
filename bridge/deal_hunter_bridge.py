@@ -1242,11 +1242,11 @@ def tool_reports(engine: Engine, args: dict) -> dict:
     base = Path(config.output.directory)
     if not base.is_absolute():
         base = engine.dir / base
-    if not base.exists():
-        return {"directory": str(base), "reports": [], "count": 0}
-
-    files: list[Path] = [p for p in base.rglob("*") if p.suffix in (".md", ".json", ".csv", ".xlsx")]
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    base_resolved = base.resolve()
+    files: list[Path] = []
+    if base.exists():
+        files = [p for p in base.rglob("*") if p.suffix in (".md", ".json", ".csv", ".xlsx")]
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     limit = int(args.get("max_files") or args.get("limit") or 10)
     listed = [
         {
@@ -1261,14 +1261,18 @@ def tool_reports(engine: Engine, args: dict) -> dict:
 
     content = ""
     if args.get("read"):
-        target = Path(args.get("path") or "") if args.get("path") else newest_file(files, ".md")
+        raw_path = args.get("path")
+        target: Path | None
+        if raw_path:
+            target = Path(raw_path)
+            if not target.is_absolute():
+                target = base / target
+        else:
+            target = newest_file(files, ".md")
         if target is None:
             raise BridgeError("NO_REPORT", "No report available to read.")
-        if not target.is_absolute():
-            target = base / target
         # A report path comes from an LLM caller: never let it read outside the
         # report folder (engine/.env and the user's files are one ../ away).
-        base_resolved = base.resolve()
         try:
             target_resolved = target.resolve()
         except OSError as exc:
@@ -1283,9 +1287,9 @@ def tool_reports(engine: Engine, args: dict) -> dict:
                 "BAD_ARGUMENT",
                 "deals_reports can only read .md, .json, .csv or .xlsx report files.",
             )
+        if not target_resolved.is_file():
+            raise BridgeError("NO_REPORT", f"Report not found: {target_resolved}")
         target = target_resolved
-        if not target.is_file():
-            raise BridgeError("NO_REPORT", f"Report not found: {target}")
         text = target.read_text(encoding="utf-8", errors="replace")
         max_chars = int(args.get("max_chars") or 20000)
         content = text[:max_chars]

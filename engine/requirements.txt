@@ -2,7 +2,7 @@
 # Python 3.11/3.12 compatible versions
 
 # Core dependencies
-playwright>=1.64.1
+playwright>=1.66.0
 pydantic>=2.14.4
 typer>=0.29.3
 requests>=2.34.2

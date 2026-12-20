@@ -5,10 +5,10 @@ status: validated
 last_verified: '2026-10-24'
 currency: EUR
 search:
-  url_template: https://www.alza.sk/notebooky/18842920.htm?evt=re&exps={query}
+  url_template: https://www.alza.sk/search.htm?exps={query}
   query_param: exps
   category_urls:
-    electronics: https://www.alza.sk/notebooky/18842920.htm?evt=re&exps={query}
+    electronics: https://www.alza.sk/search.htm?exps={query}
 filters:
   brand:
     url:

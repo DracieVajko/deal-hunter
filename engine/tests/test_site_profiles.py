@@ -153,3 +153,12 @@ def test_profile_accepts_category_urls():
         )
     )
     assert profile.search.category_urls["electronics"] == "https://x.test/e"
+
+
+def test_alza_profile_searches_the_whole_catalogue():
+    """A category URL here silently turned every alza search into laptops."""
+    profile = load_profile("alza")
+    assert profile is not None
+    url = profile.search.url_template
+    assert "search.htm" in url
+    assert "notebooky" not in url

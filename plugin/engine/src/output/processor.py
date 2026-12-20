@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from src.config.models import OutputConfig
@@ -54,6 +55,30 @@ def _prune_old_runs(report_dir, keep_runs: int) -> None:
                     pass
     except Exception:
         pass
+
+
+@dataclass
+class SavedReport:
+    """What one :meth:`ResultProcessor.save_results` call wrote.
+
+    Iterates as ``(json_path, md_path)`` so existing callers that unpack two
+    values keep working, while the counts and the analysed lists are available
+    to the pipeline that needs to report an honest deal count.
+    """
+
+    json_path: str
+    md_path: str
+    relevant: list = field(default_factory=list)
+    filtered: list = field(default_factory=list)
+
+    def __iter__(self):
+        return iter((self.json_path, self.md_path))
+
+    def __len__(self) -> int:
+        return 2
+
+    def __getitem__(self, index):
+        return (self.json_path, self.md_path)[index]
 
 
 class ResultProcessor(AnalysisMixin, ReportMixin):
@@ -191,7 +216,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         prompt: str | None = None,
         site_plan: SitePlan | None = None,
         price_alerts: list[dict] | None = None,
-    ) -> tuple[str, str]:
+    ) -> SavedReport:
         """Write one JSON file and one Markdown file (plus CSV/XLSX exports)."""
         timestamp = utcnow_stamp()
         slug = await self._describe_search_async(prompt)
@@ -247,7 +272,12 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
                 len(filtered),
             )
         _prune_old_runs(report_dir, max(1, int(self.config.keep_runs)))
-        return str(json_path), str(md_path)
+        return SavedReport(
+            json_path=str(json_path),
+            md_path=str(md_path),
+            relevant=relevant,
+            filtered=filtered,
+        )
 
     def _apply_brand_filter(self, deals: list[Deal]) -> list[Deal]:
         brand_filter = self.brand_filter

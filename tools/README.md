@@ -10,4 +10,4 @@ Scripts that check or package this repository. They are not part of the plugin p
 | `sync_payload.py` | copies the tracked bridge and engine into `plugin/` so the package is self-contained; `--check` fails when the copy is stale | after any change under `bridge/` or `engine/`, before packing |
 
 Test suites that ship inside their subject live next to it: `plugin/tests/` (manifest wiring and the
-plugin brain) and `engine/tests/` (the engine's own 850+ tests).
+plugin brain) and `engine/tests/` (the engine's own 900+ tests: 895 passed, 11 skipped on 2026-12-18).

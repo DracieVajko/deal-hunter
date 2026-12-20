@@ -45,6 +45,35 @@ Live database sits at `state/deals.db` (packaged plugin: install-root `state/`).
 migrations in `src/storage/schema.py`. Price sightings are recorded by the bridge for every
 listing a search returns, and `deals_prices backfill` seeds a baseline from stored deals.
 
+## Typing contracts for mixins
+
+The storage stores (`src/storage/stores/*`) and the output renderers
+(`src/output/{analysis,report}.py`) are mixins composed into `StorageManager`
+and `ResultProcessor`. Their shared state is declared as a Protocol host
+(`src/storage/stores/host.py`, `src/output/host.py`) which each mixin inherits
+**only under `TYPE_CHECKING`** (`_Host = object` at runtime). mypy therefore sees
+`self.db`, `self.llm`, `self.full_config` and the cross-mixin helpers with real
+types, while the runtime MRO is unchanged. `python tools/check_types.py` must stay
+clean; do not replace this with `Any` or `type: ignore`.
+
+## Search reporting
+
+`run_search` returns `SearchOutcome` with `deal_count` taken from the analysed report, not
+from the raw scrape: `ResultProcessor.save_results` returns a `SavedReport` (it still
+unpacks as `(json_path, md_path)`) carrying the relevant and filtered analyses. Price
+alerts in a report are scoped to the URLs the run saw, deduplicated and capped, instead of
+repeating the whole database history. Wanted-to-buy ads (`Kúpim…`, `Hľadám…`, `wanted`) are
+dropped before judging, and an accessory request only keeps titles that name an accessory.
+
+## Bridge contract
+
+`bridge/deal_hunter_bridge.py` exposes 12 verbs; the Cindy manifest adds the plugin-local
+`deals_configure` for 13 tools. Before a browser opens, a search rejects an impossible price
+range (`max_price <= 0`, `min_price > max_price`, negatives), unknown shop ids and negative
+numeric arguments with `BAD_ARGUMENT`. `deals_reports` only reads report suffixes inside the
+report folder, even when the folder does not exist yet. A search loads the same config as
+every other tool (`DEAL_HUNTER_CONFIG`).
+
 ## Bridge overrides
 
 `bridge/runtime_patches.py` patches exactly six symbols: `LLMClient._chat` (returns empty),
@@ -54,7 +83,9 @@ idempotent and uninstall restores the engine. `tools/check_bridge.py` asserts th
 
 ## Verified behaviour
 
-The existing engine test suite covers adapters, filters, pricing, storage, scheduling,
-reports, dashboard escaping and LLM fallbacks. Live browser searches are opt-in
-(`python tools/check_bridge.py --with-search`) and need Chrome/Brave/Edge on the machine.
-Login-gated shops need a one-time sign-in; price alerts need at least two sightings.
+On 2026-12-18: engine suite **895 passed, 11 skipped** (plus 27 browser UI tests); connector
+checks `check_bridge` 168, `check_manifest` 190, `smoke.mjs` 55; both mypy pools clean. The
+suite covers adapters, filters, pricing, storage, scheduling, reports, dashboard escaping and
+LLM fallbacks. Live browser searches are opt-in (`python tools/check_bridge.py --with-search`)
+and need Chrome/Brave/Edge on the machine. Login-gated shops need a one-time sign-in; price
+alerts need at least two sightings.

@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -12,8 +10,15 @@ if TYPE_CHECKING:
 from src.utils.time import utcnow_iso
 
 
-class ScheduleStoreMixin:
-    db: Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.stores.host import DatabaseHost as _Host
+else:
+    _Host = object
+
+
+class ScheduleStoreMixin(_Host):
     def save_scheduled_job(self, job: "ScheduledJobRecord") -> None:
         """Upsert a scheduled job."""
         from src.storage.records import ScheduledJobRecord  # noqa: F401 - type hint

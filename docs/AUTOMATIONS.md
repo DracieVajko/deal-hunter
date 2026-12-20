@@ -1,5 +1,10 @@
 # Automations (scheduled tasks) with this plugin
 
+> **Current state (2026-12-18).** The plugin is 0.2.1 (market 0.1.4, 0.2.1 pending review)
+> and carries **no model**: a search uses the engine's deterministic path and the agent in the
+> automation judges the listings. The model routes and receipts below are historical notes
+> from 2026-11-22/23 about the *agent* running a task, not plugin settings.
+
 Short answer: **yes, and it already works the way Cindy is built** — an automation is an ordinary
 Cindy agent task with a prompt and a cron. When this plugin is installed and enabled on the computer
 where that task runs, the agent in that run can call the `deals_*` tools like any other tool. The

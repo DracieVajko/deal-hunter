@@ -122,6 +122,19 @@ def clean_overrides(raw: dict | None) -> dict:
     return clean
 
 
+def merged_overrides(base: dict | None, args: dict | None) -> dict:
+    """Plugin settings plus per-call arguments that name an overlay key.
+
+    The manifest advertises ``pages_per_site``, ``max_rounds`` and
+    ``detail_enrichment`` on ``deals_search``, but only ``--overrides`` used to
+    reach :func:`apply_overlay`; passing them as tool arguments was silently
+    ignored. Merging them here keeps one overlay path for both callers.
+    """
+    merged = dict(base or {})
+    merged.update(clean_overrides(args))
+    return merged
+
+
 def apply_overlay(config, overrides: dict) -> list[str]:
     """Apply plugin overrides to a loaded config and return what changed.
 
@@ -301,14 +314,16 @@ class Engine:
 
 
     # -- config ---------------------------------------------------------
+    def config_file_path(self) -> Path:
+        """The config file this engine uses: DEAL_HUNTER_CONFIG, else config.yaml."""
+        path = Path(os.environ.get("DEAL_HUNTER_CONFIG", "config.yaml"))
+        return path if path.is_absolute() else self.dir / path
+
     def config(self):
         if self._config is None:
             from src.config import load_config
 
-            config_file = Path(os.environ.get("DEAL_HUNTER_CONFIG", "config.yaml"))
-            if not config_file.is_absolute():
-                config_file = self.dir / config_file
-            config = load_config(str(config_file))
+            config = load_config(str(self.config_file_path()))
             self.applied_overrides = apply_overlay(config, self.overrides)
             self._config = config
             # Cookie sessions follow the database (state/sessions), not the code.
@@ -344,12 +359,14 @@ class Engine:
     def patch_search_loader(self) -> None:
         """Make the engine's own search load the config with overrides applied.
 
-        ``run_search`` calls a module-level ``_load_config`` and would otherwise
-        read config.yaml untouched, so plugin settings would silently stop at
-        the tools that load config themselves. This wraps that one function for
-        the life of this process; nothing on disk changes.
+        ``run_search`` calls a module-level ``_load_config`` with no arguments,
+        which resolves ``config.yaml`` in the engine directory. That ignored
+        both ``DEAL_HUNTER_CONFIG`` (the plugin's config file setting) and the
+        plugin overrides, so a search could read a different config than every
+        other tool. This wraps that one function for the life of this process
+        and passes the engine's config path; nothing on disk changes.
         """
-        if self._search_patched or not self.overrides:
+        if self._search_patched:
             return
         # ``src/cli/__init__.py`` rebinds the name ``app`` on the package to the
         # Typer instance, so ``src.cli.app`` is not the module. Go through
@@ -362,7 +379,10 @@ class Engine:
         engine = self
 
         def patched(*args, **kwargs):
-            config = original(*args, **kwargs)
+            if not args and not kwargs:
+                config = original(str(engine.config_file_path()))
+            else:
+                config = original(*args, **kwargs)
             engine.applied_overrides = apply_overlay(config, engine.overrides)
             return config
 
@@ -466,7 +486,7 @@ def tool_status(engine: Engine, args: dict) -> dict:
         "engine_dir": str(engine.dir),
         "bridge_version": BRIDGE_VERSION,
         "python": sys.version.split()[0],
-        "config_file": str(Path(os.environ.get("DEAL_HUNTER_CONFIG", "config.yaml"))),
+        "config_file": str(engine.config_file_path()),
         "overrides": {
             "requested": engine.overrides,
             "applied": overridden,
@@ -758,6 +778,37 @@ def _write_candidates(outcome, rows: list[dict]) -> dict:
     return {"md_path": str(md_path), "json_path": str(json_path)}
 
 
+def _validate_search_request(engine: Engine, args: dict, sites: list[str] | None) -> None:
+    """Reject impossible search arguments before any browser or cache work."""
+    max_price = args.get("max_price")
+    min_price = args.get("min_price")
+    if max_price is not None and float(max_price) <= 0:
+        raise BridgeError("BAD_ARGUMENT", "search.max_price must be greater than 0.")
+    if min_price is not None and float(min_price) < 0:
+        raise BridgeError("BAD_ARGUMENT", "search.min_price must not be negative.")
+    if (
+        min_price is not None
+        and max_price is not None
+        and float(min_price) > float(max_price)
+    ):
+        raise BridgeError(
+            "BAD_ARGUMENT",
+            "search.min_price must not be greater than search.max_price.",
+        )
+    if sites:
+        from src.domain.site_registry import SITES
+
+        known = {spec.id for spec in SITES}
+        known |= {site.name for site in engine.config().search.websites}
+        unknown = sorted({site for site in sites if site not in known})
+        if unknown:
+            raise BridgeError(
+                "BAD_ARGUMENT",
+                f"search.sites contains unknown shop(s): {', '.join(unknown)}. "
+                f"Known ids: {', '.join(sorted(known))}.",
+            )
+
+
 def tool_search(engine: Engine, args: dict) -> dict:
     prompt = (args.get("prompt") or "").strip()
     if not prompt:
@@ -767,7 +818,10 @@ def tool_search(engine: Engine, args: dict) -> dict:
     if isinstance(sites, str):
         sites = [s.strip() for s in sites.split(",") if s.strip()]
 
+    # Overlay-named tool arguments count for this call, not just --overrides.
+    engine.overrides = merged_overrides(engine.overrides, args)
     engine.config()
+    _validate_search_request(engine, args, sites)
     engine.patch_search_loader()
 
     backup_path = None if args.get("backup") is False else _backup_database(engine)
@@ -1188,11 +1242,11 @@ def tool_reports(engine: Engine, args: dict) -> dict:
     base = Path(config.output.directory)
     if not base.is_absolute():
         base = engine.dir / base
-    if not base.exists():
-        return {"directory": str(base), "reports": [], "count": 0}
-
-    files: list[Path] = [p for p in base.rglob("*") if p.suffix in (".md", ".json", ".csv", ".xlsx")]
-    files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+    base_resolved = base.resolve()
+    files: list[Path] = []
+    if base.exists():
+        files = [p for p in base.rglob("*") if p.suffix in (".md", ".json", ".csv", ".xlsx")]
+        files.sort(key=lambda p: p.stat().st_mtime, reverse=True)
     limit = int(args.get("max_files") or args.get("limit") or 10)
     listed = [
         {
@@ -1207,13 +1261,35 @@ def tool_reports(engine: Engine, args: dict) -> dict:
 
     content = ""
     if args.get("read"):
-        target = Path(args.get("path") or "") if args.get("path") else newest_file(files, ".md")
+        raw_path = args.get("path")
+        target: Path | None
+        if raw_path:
+            target = Path(raw_path)
+            if not target.is_absolute():
+                target = base / target
+        else:
+            target = newest_file(files, ".md")
         if target is None:
             raise BridgeError("NO_REPORT", "No report available to read.")
-        if not target.is_absolute():
-            target = base / target
-        if not target.is_file():
-            raise BridgeError("NO_REPORT", f"Report not found: {target}")
+        # A report path comes from an LLM caller: never let it read outside the
+        # report folder (engine/.env and the user's files are one ../ away).
+        try:
+            target_resolved = target.resolve()
+        except OSError as exc:
+            raise BridgeError("NO_REPORT", f"Report path cannot be resolved: {exc}") from None
+        if not target_resolved.is_relative_to(base_resolved):
+            raise BridgeError(
+                "BAD_ARGUMENT",
+                "deals_reports path must stay inside the report folder.",
+            )
+        if target_resolved.suffix not in (".md", ".json", ".csv", ".xlsx"):
+            raise BridgeError(
+                "BAD_ARGUMENT",
+                "deals_reports can only read .md, .json, .csv or .xlsx report files.",
+            )
+        if not target_resolved.is_file():
+            raise BridgeError("NO_REPORT", f"Report not found: {target_resolved}")
+        target = target_resolved
         text = target.read_text(encoding="utf-8", errors="replace")
         max_chars = int(args.get("max_chars") or 20000)
         content = text[:max_chars]
@@ -1658,6 +1734,16 @@ def validate_arguments(tool: str, args: dict) -> None:
             raise BridgeError(
                 "BAD_ARGUMENT",
                 f"{tool}.{key} must be of type {expected}.",
+            )
+        if (
+            expected in ("integer", "number")
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+            and value < 0
+        ):
+            raise BridgeError(
+                "BAD_ARGUMENT",
+                f"{tool}.{key} must not be negative.",
             )
 
         if expected == "array" and isinstance(value, list):

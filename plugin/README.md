@@ -1,5 +1,8 @@
 # Deal Hunter
 
+Version 0.2.1. The public market currently serves 0.1.4; 0.2.1 was submitted for review on
+2026-12-18. The plugin bundles this repository's Python engine and needs no model.
+
 Find out what a product actually costs right now across Slovak, Czech, German and Dutch
 shops — and keep the answer, so next week you can see what moved.
 

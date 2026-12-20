@@ -1,5 +1,10 @@
 # Performance & portability review
 
+> Historical note: the Rust workspace and standalone desktop app discussed below
+> were removed on 2026-12-18. Deal Hunter now ships as a Cindy plugin, a stdio
+> MCP server, an HTTP/OpenAPI server and an agent skill over the Python engine.
+> The measurements in section 7 were taken on the current tree.
+
 Where the time, CPU and RAM of this project actually go, what was changed in
 this pass, and what a Rust rewrite would (and would not) buy. Figures marked
 *estimate* are reasoning from the code and typical Chromium/Python footprint,
@@ -123,3 +128,34 @@ python -c "import psutil, subprocess, sys; p=subprocess.Popen([sys.executable,'-
 
 Compare peak RSS with `block_images` on/off and `concurrency` 1 vs 3 before
 changing anything else.
+
+## 7. Measured on this machine (2026-12-18)
+
+Windows, venv Python 3.12, Brave headless, Node 26. Process-tree RSS sampled
+every 50 ms and split into runtime (python/node, including Playwright's Node
+driver) and browser (Chromium/Brave and helpers). The venv `python.exe` is a
+launcher, so its real interpreter is a child and is counted in the tree.
+
+| Surface | Time | Runtime RSS | Browser RSS |
+|---|---|---|---|
+| `import src.cli.app` | 1.16 s | – | – |
+| `import bridge` | 0.29 s | – | – |
+| `bridge status` | 0.91 s | 74.9 MB | 0 |
+| MCP: initialize / tools-list / deals_status | 0.24 / 0.00 / 0.63 s | 72.2 MB | 0 |
+| Node worker: status | 0.96 s | 125.2 MB (node+python) + 12.6 MB other | 0 |
+| Search, 1 shop, uncapped pages/rounds | 95.2 s | 263.1 MB | 1393.6 MB |
+| Search, 1 shop, 1 page, 1 round | 28.8 s | 247.5 MB | 1073.8 MB |
+
+Reading:
+
+- The browser is 81-84 % of peak memory. No Rust port changes Chromium.
+- The non-browser side is 250-263 MB during a search (Playwright's driver is a
+  Node process) and ~72-75 MB idle. Even removing the whole driver saves a
+  minority of the total.
+- Startup is already sub-second (MCP initialize 0.24 s, worker status 0.96 s).
+  There is no always-on daemon to rescue: the MCP server and worker are
+  short-lived. That daemon case (approx. 72 MB -> approx. 5 MB) remains the only
+  clear Rust win, and nothing in the current architecture needs it.
+- Recommendation unchanged: optimise the browser side (concurrency, blocked
+  images), batch SQLite writes and bulk card extraction before considering a
+  Rust rewrite.

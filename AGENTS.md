@@ -30,12 +30,14 @@ python plugin/tests/check_manifest.py        # manifest <-> brain <-> bridge
 node --check plugin/main.js && node --check plugin/node/worker.cjs && node --check plugin/settings.js
 python tools/check_bridge.py                 # bridge behaviour, no browser needed
 python tools/sync_payload.py --check         # plugin payload copies must match sources
+python tools/check_types.py                 # mypy: connector + engine/src
 ```
 
-Engine tests:
+Engine tests (906 collected on 2026-12-18: 895 passed, 11 skipped; the multi-browser
+dashboard UI suite is slow and runs separately):
 
 ```bash
-cd engine && python -m pytest -q -p no:cacheprovider
+cd engine && python -m pytest -q -p no:cacheprovider --ignore=tests/test_dashboard_ui.py
 ```
 
 If a change breaks one of these, the change is wrong: they encode wiring and contracts, not

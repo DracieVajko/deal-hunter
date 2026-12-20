@@ -12,6 +12,22 @@ search:
       conditions: ["new", "open_box"]
       country: "SK"
       currency: "EUR"
+    - name: "lidl"
+      base_url: "https://www.lidl.sk"
+      enabled: true
+      adapter_class: "lidl"
+      categories: ["electronics", "appliances", "home", "hobby", "general"]
+      conditions: ["new"]
+      country: "SK"
+      currency: "EUR"
+    - name: "kaufland"
+      base_url: "https://www.kaufland.sk"
+      enabled: false
+      adapter_class: "profile"
+      categories: ["electronics", "appliances", "home", "hobby", "general"]
+      conditions: ["new"]
+      country: "SK"
+      currency: "EUR"
     - name: "bazos"
       base_url: "https://www.bazos.sk"
       enabled: true

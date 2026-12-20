@@ -272,6 +272,11 @@ def main() -> int:
             else:
                 os.environ["DEAL_HUNTER_CONFIG"] = previous
 
+    vague = expect_ok("search", {"prompt": "monitor"})
+    check(vague.get("needs_clarification") is True, "search: a vague request asks before searching")
+    check(len(vague.get("questions") or []) >= 3, "search: the questions name what is missing")
+    check("deals" not in vague, "search: a clarification must not search")
+
     expect_error("search", {}, "MISSING_PROMPT")
     expect_error("search", {"prompt": "x", "condition": "broken"}, "BAD_ARGUMENT")
     expect_error("search", {"prompt": "x", "max_price": 0}, "BAD_ARGUMENT")

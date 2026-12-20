@@ -11,6 +11,7 @@ from .base import BaseAdapter, Deal, SiteBlockedError
 from .bazos import BazosAdapter
 from .ebay import EbayAdapter
 from .facebook import FacebookAdapter
+from .lidl import LidlAdapter
 from .profile_adapter import ProfileAdapter
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,7 @@ ADAPTER_REGISTRY: dict[str, type[BaseAdapter]] = _AdapterRegistry(
         "backmarket": BackMarketAdapter,
         "facebook": FacebookAdapter,
         "ebay": EbayAdapter,
+        "lidl": LidlAdapter,
     }
 )
 

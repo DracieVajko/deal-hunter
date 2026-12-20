@@ -53,6 +53,13 @@ SITES: list[SiteSpec] = [
              notes="Classifieds. Grouped 5-div layout. TermsFeed cookie consent.",
              country="SK", currency="EUR"),
 
+    SiteSpec("lidl", "Lidl.sk", "https://www.lidl.sk", "lidl",
+             ("electronics", "appliances", "home", "hobby", "general"), ("new",), "working",
+             seller_type="retailer", has_warranty=True,
+             warranty_note="New items carry the manufacturer warranty.",
+             notes="Online shop. Search via /q/search?q=; hydrated tiles are li[id^=grid-item-].",
+             country="SK", currency="EUR"),
+
     # --- blocked ---------------------------------------------------------
     SiteSpec("backmarket", "BackMarket.sk", "https://www.backmarket.sk", "backmarket",
              ("electronics",), ("refurbished",), "blocked",
@@ -71,6 +78,14 @@ SITES: list[SiteSpec] = [
              country="DE", currency="EUR"),
 
     # --- needs auth ------------------------------------------------------
+    SiteSpec("kaufland", "Kaufland.sk", "https://www.kaufland.sk", "profile",
+             ("electronics", "appliances", "home", "hobby", "general"), ("new",), "blocked",
+             seller_type="marketplace", has_warranty=True,
+             warranty_note="Retailer/marketplace warranty applies to new items.",
+             notes="Marketplace. Search URL /vyhladavanie/?search_value=; the site answers "
+             "HTTP 403 (anti-bot) from this machine even in a real browser, so it stays disabled.",
+             country="SK", currency="EUR"),
+
     SiteSpec("facebook", "Facebook Marketplace", "https://www.facebook.com/marketplace",
              "facebook", ("electronics", "appliances", "auto", "general", "home", "hobby"),
              ("used", "marketplace"), "needs_login",

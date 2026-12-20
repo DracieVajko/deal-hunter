@@ -45,6 +45,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import sys
 import traceback
@@ -813,6 +814,40 @@ def _validate_search_request(engine: Engine, args: dict, sites: list[str] | None
             )
 
 
+# Words that carry no product information: a one-word prompt built only from
+# these cannot be searched meaningfully.
+_CLARIFY_STOPWORDS = {
+    "a", "aj", "ako", "and", "any", "bez", "do", "eur", "euro", "for", "from",
+    "chcem", "hladam", "hľadám", "i", "in", "k", "max", "na", "naj", "najlepsi",
+    "najlepší", "nie", "no", "od", "or", "pod", "pre", "s", "so", "the", "to",
+    "u", "under", "up", "v", "vo", "vs", "with", "without", "za", "z", "zo", "€",
+}
+
+
+def clarification_questions(prompt: str) -> list[str]:
+    """Questions to ask before a search whose request has no product detail.
+
+    One-word requests ("monitor") cannot be judged: the engine will return a
+    whole category and the caller has no basis to rank it. The list is empty
+    when the prompt carries at least two meaningful tokens.
+    """
+    from src.text.normalize import fold
+
+    tokens = [
+        token
+        for token in re.findall(r"[a-z0-9]+", fold(prompt))
+        if len(token) > 1 and token not in _CLARIFY_STOPWORDS
+    ]
+    if len(tokens) >= 2:
+        return []
+    return [
+        "Čo presne chceš? Napíš model alebo parametre (veľkosť, výkon, kapacita, verzia).",
+        "Aký je rozpočet - maximálna cena v EUR?",
+        "Nová, použitá, alebo refurbished?",
+        "Kde to mám hľadať - v e-shopoch, na bazári, alebo všade? Dostupné obchody zistím cez deals_sites.",
+    ]
+
+
 def tool_search(engine: Engine, args: dict) -> dict:
     prompt = (args.get("prompt") or "").strip()
     if not prompt:
@@ -826,6 +861,20 @@ def tool_search(engine: Engine, args: dict) -> dict:
     engine.overrides = merged_overrides(engine.overrides, args)
     engine.config()
     _validate_search_request(engine, args, sites)
+
+    if args.get("clarify") is not False:
+        questions = clarification_questions(prompt)
+        if questions:
+            return {
+                "needs_clarification": True,
+                "prompt": prompt,
+                "questions": questions,
+                "note": (
+                    "Nothing was searched. Ask the user these questions (one short "
+                    "message), then call again with their answer. Pass clarify=false "
+                    "only if they explicitly want a broad search anyway."
+                ),
+            }
     engine.patch_search_loader()
 
     backup_path = None if args.get("backup") is False else _backup_database(engine)

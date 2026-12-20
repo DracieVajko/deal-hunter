@@ -35,6 +35,23 @@ Never tell the user to start a model or add a key; there is nothing to start.
 7. **`deals_deal`** / **`deals_alerts`** / **`deals_watchlist`** — follow-up work on what
    is already stored: one listing's price story, price drops and new lows, targets.
 
+## Ask before you search
+
+A search opens a real browser and can take minutes, so do not guess when the
+request is underspecified. When the user's message lacks the product detail,
+ask one short question that lists what is missing:
+
+- **What exactly** - model, size, capacity, power, version.
+- **Budget** - maximum price in EUR.
+- **Condition** - new / used / refurbished / open box.
+- **Where** - shop ids from `deals_sites`, the bazaar, or everywhere.
+
+`deals_search` refuses a one-word request and returns `needs_clarification`
+with those questions; relay them and wait for the answer. Then call again with
+the user's own words plus `sites`, `condition`, `min_price`/`max_price` and the
+specs they gave. Pass `clarify: false` only when the user explicitly wants a
+broad search anyway. Never invent a budget, a condition or a shop.
+
 ## Running a search well
 
 - **Judge the result, do not relay it.** `deals` is what survived the engine's deterministic

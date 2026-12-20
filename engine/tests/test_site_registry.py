@@ -6,7 +6,7 @@ from src.searcher.site_registry import SITES, by_id, by_status, sites_for, summa
 def test_registry_has_working_sites():
     working = by_status("working")
     assert {s.id for s in working} == {
-        "alza", "aliexpress", "amazon_de", "bazos", "ecoprodukt_sk", "nay", "nkon_nl",
+        "alza", "aliexpress", "amazon_de", "bazos", "ecoprodukt_sk", "lidl", "nay", "nkon_nl",
     }
 
 
@@ -80,8 +80,8 @@ def test_by_id_returns_spec():
 
 def test_summary_counts():
     s = summary()
-    assert s["working"] == 7
-    assert s["blocked"] == 4
+    assert s["working"] == 8
+    assert s["blocked"] == 5
     assert s["needs_login"] == 2
     assert s["planned"] == 20
     assert sum(s.values()) == len(SITES)

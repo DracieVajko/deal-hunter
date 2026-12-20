@@ -134,6 +134,10 @@
           "max_deals": {
             "type": "integer",
             "description": "How many listings to return in the reply. Default 15; the full list stays in the report file."
+          },
+          "clarify": {
+            "type": "boolean",
+            "description": "When the request is too vague, ask for the missing product details instead of searching (default true). Set false only when the user explicitly wants a broad search."
           }
         },
         "required": [

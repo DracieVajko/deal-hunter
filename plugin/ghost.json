@@ -5,7 +5,7 @@
   "description": "Find, compare and track real listings from Slovak, Czech, German and Dutch shops and marketplaces. Opens a real browser, normalises prices to EUR with shipping, keeps price history and writes reports. No model needed: the chat judges the listings.",
   "whenToUse": "Use when the user wants to find or compare a product they intend to buy, check what a marketplace currently offers, ask what was found earlier, look at price history or price drops for a listing, keep a watchlist with target prices, or read a previous search report.",
   "icon": "assets/icon.png",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "minCindyVersion": "0.1.143",
   "entry": "main.js",
   "command": "deals",
@@ -404,6 +404,10 @@
             "type": "string",
             "description": "Engine config file, relative to the engine folder. Empty means config.yaml."
           },
+          "output_dir": {
+            "type": "string",
+            "description": "Folder for search reports (JSON/Markdown). Empty keeps the engine's folder; set it to a Downloads folder to collect them outside the plugin."
+          },
           "log_level": {
             "type": "string",
             "enum": [
@@ -561,5 +565,5 @@
       }
     ]
   },
-  "releaseNotes": "Deal Hunter 0.2.1 packages the whole project as one connector: the Cindy plugin, a stdio MCP server, a local HTTP/OpenAPI server and an agent skill, all over the same Python search engine.\n\nNo model of its own. A search runs the engine's deterministic path: keyword filters and price order, no LM Studio, no Ollama, no cloud key, and no model settings in the plugin. The chat that calls the tool judges and ranks the listings.\n\nEvery search answers with links. The reply carries every listing the run saw in candidates, each with its url, price, shop, condition and the reason it was dropped, so an empty shortlist is still an answer you can open. Markdown and JSON reports are written next to the database.\n\nEngine and data fixes since 0.1.4: price sightings are recorded for every search (alerts were structurally zero before), price alerts are scoped to the listings of the current run instead of the whole history, a new low needs at least two observations, pruning only touches the shops a run actually searched, watchlist checks can record their result, saved cookie sessions live with the rest of the state, and 'wanted to buy' ads are no longer returned as deals.\n\nSecurity hardening: report reads stay inside the report folder, search arguments are validated before a browser opens (positive price range, known shop ids, no negative numbers), provider keys are redacted from logs, dashboard fields are escaped, and the local HTTP server binds loopback with a bearer token by default."
+  "releaseNotes": "Deal Hunter 0.2.2 adds a Reports folder setting (defaults can point at Downloads) and keeps per-run output lean: JSON and Markdown are always written, CSV/XLSX only when the engine config enables them. The Alza profile now searches the whole catalogue instead of the notebook category, and a search honours overlay arguments (pages_per_site, max_rounds, detail_enrichment) passed in the tool call."
 }

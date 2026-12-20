@@ -34,6 +34,9 @@ class OutputConfig(BaseModel):
     # Force a product domain (bike, computer, phone, car, furniture, generic).
     # Empty means auto-detect from the listing text.
     domain: str = ""
+    # Optional spreadsheet exports next to the JSON/Markdown report.
+    export_csv: bool = True
+    export_xlsx: bool = True
 
 
 class ScheduleTaskConfig(BaseModel):

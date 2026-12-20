@@ -256,12 +256,14 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         )
 
         export_failures: list[str] = []
-        csv_failure = self._write_csv(out_dir / f"{stem}.csv", relevant, top_picks)
-        if csv_failure:
-            export_failures.append(csv_failure)
-        xlsx_failure = self._write_xlsx(out_dir / f"{stem}.xlsx", relevant, top_picks)
-        if xlsx_failure:
-            export_failures.append(xlsx_failure)
+        if self.config.export_csv:
+            csv_failure = self._write_csv(out_dir / f"{stem}.csv", relevant, top_picks)
+            if csv_failure:
+                export_failures.append(csv_failure)
+        if self.config.export_xlsx:
+            xlsx_failure = self._write_xlsx(out_dir / f"{stem}.xlsx", relevant, top_picks)
+            if xlsx_failure:
+                export_failures.append(xlsx_failure)
 
         for failure in export_failures:
             logger.warning(failure)

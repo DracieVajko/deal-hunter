@@ -20,7 +20,7 @@ const PLUGIN_ID = 'deal-hunter';
 const CHANNEL = 'deal-hunter';
 
 /* Path settings: empty string means "let the bridge decide". */
-const PATH_KEYS = ['engine_dir', 'python_exe', 'config_file', 'log_level'];
+const PATH_KEYS = ['engine_dir', 'python_exe', 'config_file', 'output_dir', 'log_level'];
 
 /* Values the plugin applies on top of the engine's config.yaml without ever
  * rewriting it. Every key here exists as an overlay key in the bridge; the two
@@ -32,6 +32,7 @@ const OVERRIDE_KEYS = [
   'pages_per_site',
   'max_rounds',
   'domain',
+  'output_dir',
   'condition_default',
   'browser_id',
   'browser_headless',

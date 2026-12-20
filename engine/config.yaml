@@ -362,6 +362,9 @@ llm:
   # in your own keys. Never commit real keys.
 output:
   format: "both"
+  # The chat shows the result; JSON + Markdown are enough per run.
+  export_csv: false
+  export_xlsx: false
   directory: "../state/reports"
   # Force a product domain (bike, computer, phone, car, furniture, generic).
   # Empty means auto-detect from the listing text; --domain overrides this.

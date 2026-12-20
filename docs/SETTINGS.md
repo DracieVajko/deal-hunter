@@ -19,6 +19,7 @@ does can corrupt your engine config, and clearing a setting falls straight back 
 | `engine_dir` | empty → the `engine/` inside the plugin | Folder with `src/cli/app.py`. Point it at another checkout to share one database between the plugin and the engine's own CLI. |
 | `python_exe` | empty → `python` (Windows) / `python3` | Interpreter that runs the engine. Set a full path when Python is not on PATH; the error code `PYTHON_NOT_FOUND` means this one. |
 | `config_file` | empty → `config.yaml` | Config file relative to the engine folder. Read only; searches load this same file (not only the read-only tools). |
+| `output_dir` | empty → the engine's `output.directory` | Folder for the JSON/Markdown reports. Set it to a Downloads folder to collect reports outside the plugin; it overrides the engine value in memory only. |
 | `log_level` | `INFO` | `WARNING`, `INFO`, `DEBUG`. INFO is what makes a long search visibly alive (the worker turns log lines into progress). |
 | `search_timeout_minutes` | `15` | Hard ceiling for one search. Cindy caps a Node call at 15 minutes, so this cannot usefully go higher. |
 
@@ -34,6 +35,7 @@ does can corrupt your engine config, and clearing a setting falls straight back 
 | `domain` | `output.domain` | Force a product domain (`computer`, `phone`, `bike`, `car`, `furniture`, `generic`). Empty auto-detects. |
 | `condition_default` | `search.default_filters.condition` | Default condition when a request does not state one. |
 | `detail_enrichment` | `ADS_BAZOS_DETAILS` | `on` reads every listing's detail page (richer specs, much slower); `off` keeps title and card price only. |
+| `output_dir` | `output.directory` | Where reports are written; empty keeps the engine folder. |
 | `shops_enable` | `search.websites[].enabled` | Shop ids to switch on for plugin calls. |
 | `shops_disable` | `search.websites[].enabled` | Shop ids to switch off for plugin calls. |
 

@@ -361,6 +361,8 @@ llm:
   # in your own keys. Never commit real keys.
 output:
   format: "both"
+  export_csv: true
+  export_xlsx: true
   directory: "../state/reports"
   # Force a product domain (bike, computer, phone, car, furniture, generic).
   # Empty means auto-detect from the listing text; --domain overrides this.

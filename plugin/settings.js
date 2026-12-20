@@ -7,7 +7,7 @@
  */
 
 const CHANNEL = 'deal-hunter';
-const PATH_KEYS = ['engine_dir', 'python_exe', 'config_file', 'log_level'];
+const PATH_KEYS = ['engine_dir', 'python_exe', 'config_file', 'output_dir', 'log_level'];
 const NUMBER_KEYS = ['search_timeout_minutes', 'winners', 'max_sites', 'pages_per_site', 'max_rounds',
   'alerts_days', 'alerts_threshold_pct', 'watchlist_alert_pct', 'search_limit',
   'prune_after_days'];

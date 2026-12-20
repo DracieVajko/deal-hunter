@@ -94,6 +94,7 @@ OVERLAY_KEYS = (
     "max_rounds",
     "domain",
     "condition_default",
+    "output_dir",
     "browser_id",
     "browser_headless",
     "cdp_endpoint",
@@ -192,6 +193,9 @@ def apply_overlay(config, overrides: dict) -> list[str]:
     if output is not None and "domain" in overrides:
         output.domain = str(overrides["domain"])
         applied.append("domain")
+    if output is not None and overrides.get("output_dir"):
+        output.directory = str(overrides["output_dir"])
+        applied.append("output_dir")
 
     for default_key in ("alerts_days", "alerts_threshold_pct",
                         "watchlist_alert_pct", "search_limit", "prune_after_days"):

@@ -149,3 +149,20 @@ inspected or printed.
    CI when practical.
 5. Do not add a model provider back into the plugin, MCP, HTTP or skill surfaces; the calling
    agent judges the listings and the bridge remains deterministic.
+
+## H. Verification pass 2026-12-20
+
+Re-ran the checks on the current tree after the plugin packaging changes.
+
+| Check | Result |
+|---|---|
+| gitleaks (worktree: engine/src, bridge, variants, tools, tests/plugin, plugin) | 0 leaks |
+| gitleaks (git history, 443 commits) | 0 leaks |
+| semgrep (`p/python`, `p/secrets`) | 2 findings, both the same `logger.warning` at `engine/src/llm/client.py:678` (and its packaged copy). The logged values are the provider name, HTTP status, `redact_url(str(e))` and the env-var name; no credential is printed. False positive, kept for the record. |
+| trivy fs (vuln, secret, misconfig) | 0 vulnerabilities, 0 secrets, 0 misconfigurations (run with `--skip-db-update`: the DB download from mirror.gcr.io timed out) |
+| osv-scanner (`engine/requirements.txt`, `engine/uv.lock`) | 0 known vulnerabilities |
+| nuclei / shannon / strix | not installed; no active web pentest performed |
+| HTTP variant (local, token `DEAL_HUNTER_TOKEN`) | `/health` ok; `POST /tools/deals_status` without token -> 401; with token -> ok; invalid JSON -> `BAD_JSON` |
+| Playwright dashboard UI suite | 27 passed (Chromium, Firefox, WebKit; includes axe accessibility checks when the axe package is installed) |
+
+No new security defects were found, so no code changed in this pass.

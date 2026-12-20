@@ -6,7 +6,7 @@
  * worker and the Python bridge are NOT started — their calls are recorded and
  * answered from a table, which is exactly what makes the wiring testable.
  *
- * Run: node plugin/tests/smoke.mjs
+ * Run: node tests/plugin/smoke.mjs
  */
 
 import { readFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import vm from 'node:vm';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PLUGIN = join(HERE, '..');
+const PLUGIN = join(HERE, '..', '..', 'plugin');
 
 let checks = 0;
 const failures = [];

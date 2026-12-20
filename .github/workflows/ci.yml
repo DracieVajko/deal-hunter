@@ -44,9 +44,9 @@ jobs:
       - name: Connector checks
         run: |
           python tools/sync_payload.py --check
-          python plugin/tests/check_manifest.py
+          python tests/plugin/check_manifest.py
           python tools/check_bridge.py
           node --check plugin/main.js
           node --check plugin/node/worker.cjs
           node --check plugin/settings.js
-          node plugin/tests/smoke.mjs
+          node tests/plugin/smoke.mjs

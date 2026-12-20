@@ -27,8 +27,8 @@ Consequences you cannot design away:
 
 ```
 node --check main.js && node --check node/worker.cjs && node --check settings.js
-node tests/smoke.mjs                  # main.js evaluated with stubbed cindy/fetch
-python tests/check_manifest.py        # manifest <-> brain <-> bridge, from plugin/ or the repo root
+node tests/plugin/smoke.mjs          # main.js evaluated with stubbed cindy/fetch
+python tests/plugin/check_manifest.py  # manifest <-> brain <-> bridge
 python ../tools/check_types.py        # mypy: connector pools + engine/src
 python ../tools/check_bridge.py       # behavioural checks, no browser needed
 python ../tools/build_package.py      # the .cindy artifact

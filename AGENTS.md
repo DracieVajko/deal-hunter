@@ -25,8 +25,8 @@ Read `docs/AGENTS-plugin.md` before touching `plugin/` and `docs/ENGINE.md` befo
 Run these before and after any change:
 
 ```bash
-node plugin/tests/smoke.mjs                  # brain, settings, error mapping
-python plugin/tests/check_manifest.py        # manifest <-> brain <-> bridge
+node tests/plugin/smoke.mjs                  # brain, settings, error mapping
+python tests/plugin/check_manifest.py        # manifest <-> brain <-> bridge
 node --check plugin/main.js && node --check plugin/node/worker.cjs && node --check plugin/settings.js
 python tools/check_bridge.py                 # bridge behaviour, no browser needed
 python tools/sync_payload.py --check         # plugin payload copies must match sources

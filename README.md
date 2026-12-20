@@ -63,8 +63,8 @@ python bridge/deal_hunter_bridge.py status
 python bridge/deal_hunter_bridge.py health
 
 # 3. Checks
-node plugin/tests/smoke.mjs
-python plugin/tests/check_manifest.py
+node tests/plugin/smoke.mjs
+python tests/plugin/check_manifest.py
 python tools/check_bridge.py
 python tools/sync_payload.py --check
 python tools/check_types.py
@@ -177,8 +177,8 @@ cd engine
 python -m pytest -q
 
 # Connector checks (from repo root)
-node plugin/tests/smoke.mjs
-python plugin/tests/check_manifest.py
+node tests/plugin/smoke.mjs
+python tests/plugin/check_manifest.py
 python tools/check_bridge.py
 python tools/sync_payload.py --check
 python tools/check_types.py

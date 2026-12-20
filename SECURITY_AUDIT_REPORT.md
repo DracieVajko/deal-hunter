@@ -132,8 +132,8 @@ inspected or printed.
   **895 passed, 11 skipped** in 1m29s.
 - `tests/test_dashboard_ui.py` (27 Chromium/Firefox/WebKit tests): **27 passed** in 4m23s.
 - Totals for the final tree: **922 passed, 11 skipped**.
-- Connector checks: `node plugin/tests/smoke.mjs` 55 checks OK;
-  `python plugin/tests/check_manifest.py` 190 checks OK; `python tools/check_bridge.py`
+- Connector checks: `node tests/plugin/smoke.mjs` 55 checks OK;
+  `python tests/plugin/check_manifest.py` 191 checks OK; `python tools/check_bridge.py`
   168 checks OK; `python tools/sync_payload.py --check` up to date.
 - `python tools/check_types.py`: both connector and engine pools clean.
 - `gitleaks`, `semgrep`, `trivy`, `osv-scanner` results as in section B.

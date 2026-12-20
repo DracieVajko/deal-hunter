@@ -9,7 +9,7 @@ again by :func:`uninstall`.
 Rules that keep this honest:
 
 * every patched symbol is listed in :data:`PATCHED_SYMBOLS` with the reason it is
-  patched, and ``tests/check_bridge.py`` asserts the list matches reality;
+  patched, and ``tools/check_bridge.py`` asserts the list matches reality;
 * :func:`install` is idempotent — a second call reconfigures the running state
   instead of stacking a second wrapper (the older code wrapped ``_chat`` twice);
 * :func:`uninstall` restores the originals, so a long-lived process (MCP, HTTP)

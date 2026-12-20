@@ -9,7 +9,7 @@ stopped existing.
 
 Run from anywhere:
 
-    python plugin/tests/check_manifest.py
+    python tests/plugin/check_manifest.py
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import re
 import sys
 from pathlib import Path
 
-PLUGIN = Path(__file__).resolve().parents[1]
+PLUGIN = Path(__file__).resolve().parents[2] / "plugin"
 ROOT = PLUGIN.parent
 GHOST = PLUGIN / "ghost.json"
 MAIN = PLUGIN / "main.js"
@@ -221,7 +221,7 @@ def main() -> int:
               "SKILL.md description must equal skill.items[0].description")
 
     # --- docs that must stay true ----------------------------------------
-    check((PLUGIN / "tests" / "smoke.mjs").is_file(), "plugin/tests/smoke.mjs must exist")
+    check((ROOT / "tests" / "plugin" / "smoke.mjs").is_file(), "tests/plugin/smoke.mjs must exist")
     readme = (PLUGIN / "README.md").read_text(encoding="utf-8")
     check((PLUGIN / "README.md").is_file(), "the marketplace README is required")
     check("pip install -r" in readme and "requirements.txt" in readme,

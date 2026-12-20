@@ -63,7 +63,7 @@ state-relative paths; `engine/.env` stays local and ignored.
 
 1. Python is the single search implementation; the bridge and surfaces do not fork it.
 2. Agent-facing shape and overrides belong in `bridge/`; engine changes belong in `engine/`.
-3. Adding a tool is a manifest/brain/bridge change validated by `plugin/tests/check_manifest.py`,
+3. Adding a tool is a manifest/brain/bridge change validated by `tests/plugin/check_manifest.py`,
    not a second implementation.
 4. All useful engine and connector changes are merged into this repository; there is one
    engine and one codebase.

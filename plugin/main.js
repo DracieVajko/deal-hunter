@@ -24,7 +24,7 @@ const PATH_KEYS = ['engine_dir', 'python_exe', 'config_file', 'output_dir', 'log
 
 /* Values the plugin applies on top of the engine's config.yaml without ever
  * rewriting it. Every key here exists as an overlay key in the bridge; the two
- * lists are checked against each other by tests/check_manifest.py. */
+ * lists are checked against each other by tests/plugin/check_manifest.py. */
 const OVERRIDE_KEYS = [
   'country',
   'winners',

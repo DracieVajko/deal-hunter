@@ -121,6 +121,23 @@ def existing(destination: Path) -> set[Path]:
     }
 
 
+def prune_caches() -> int:
+    """Remove interpreter leftovers from the packaged copies.
+
+    Forge packs the whole ``plugin/`` directory, untracked files included, so a
+    ``__pycache__`` left by a local run ends up inside the installed plugin.
+    The tracked payload never contains one, so removing them is always safe.
+    """
+    removed = 0
+    for _, destination, _ in SOURCES:
+        if not destination.is_dir():
+            continue
+        for cache in sorted(destination.rglob("__pycache__"), reverse=True):
+            shutil.rmtree(cache, ignore_errors=True)
+            removed += 1
+    return removed
+
+
 def main(argv: list[str]) -> int:
     check = "--check" in argv
     payload = plan()
@@ -160,6 +177,11 @@ def main(argv: list[str]) -> int:
             for _, destination, _ in SOURCES:
                 if destination.is_dir() and path.is_relative_to(destination) and path not in payload:
                     path.unlink(missing_ok=True)
+
+    if not check:
+        cached = prune_caches()
+        if cached:
+            print(f"removed {cached} __pycache__ director{'y' if cached == 1 else 'ies'} from the packaged copies")
 
     total = sum(len(data) for data in payload.values())
     state = "up to date" if not problems else f"synced {len(payload)} files"

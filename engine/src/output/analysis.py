@@ -27,7 +27,7 @@ from src.output.requirements import (
     extract_requirements,
     has_hard_defect,
 )
-from src.searcher.listing_filter import is_laptop_title, wants_mini_pc_form_factor
+from src.searcher.form_factor import is_laptop_title, wants_mini_pc_form_factor
 from src.searcher.pricing import comparable_price
 from src.text.normalize import fold
 

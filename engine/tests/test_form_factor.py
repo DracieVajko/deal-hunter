@@ -1,6 +1,6 @@
 """Deterministic form-factor filtering shared by search and output."""
 
-from src.searcher.listing_filter import (
+from src.searcher.form_factor import (
     excluded_by_form_factor,
     is_laptop_title,
     is_wanted_ad,

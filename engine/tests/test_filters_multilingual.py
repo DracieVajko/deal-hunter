@@ -1,6 +1,6 @@
 import pytest
 
-from src.searcher.filters import parse_filters_from_text
+from src.searcher.filters import parse_explicit_filters
 
 
 @pytest.mark.parametrize(
@@ -16,7 +16,7 @@ from src.searcher.filters import parse_filters_from_text
     ],
 )
 def test_max_price_in_four_languages(prompt, max_price):
-    assert parse_filters_from_text(prompt).max_price == max_price
+    assert parse_explicit_filters(prompt).max_price == max_price
 
 
 @pytest.mark.parametrize(
@@ -33,11 +33,11 @@ def test_max_price_in_four_languages(prompt, max_price):
     ],
 )
 def test_condition_in_four_languages(prompt, condition):
-    assert parse_filters_from_text(prompt).condition == condition
+    assert parse_explicit_filters(prompt).condition == condition
 
 
 def test_german_shipping_and_sort():
-    filters = parse_filters_from_text(
+    filters = parse_explicit_filters(
         "iPhone mit kostenlosem Versand, günstigste zuerst"
     )
     assert filters.shipping == "free"
@@ -45,8 +45,8 @@ def test_german_shipping_and_sort():
 
 
 def test_price_regex_accepts_czech_and_polish_currency():
-    assert parse_filters_from_text("kolo do 5000 Kč").max_price == 5000
-    assert parse_filters_from_text("kolo do 2000 zł").max_price == 2000
+    assert parse_explicit_filters("kolo do 5000 Kč").max_price == 5000
+    assert parse_explicit_filters("kolo do 2000 zł").max_price == 2000
 
 def test_filters_from_mapping_drops_inverted_prices_but_keeps_brand():
     from src.searcher.filters import filters_from_mapping

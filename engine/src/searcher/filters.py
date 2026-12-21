@@ -406,7 +406,7 @@ def filters_from_mapping(data: Mapping[str, Any] | None) -> SearchFilters:
     return result.validate()
 
 
-def parse_filters_from_text(prompt: str) -> SearchFilters:
+def parse_explicit_filters(prompt: str) -> SearchFilters:
     """Extract obvious filters from natural language without an LLM.
 
     This is intentionally conservative: the LLM extraction step handles
@@ -581,7 +581,7 @@ async def resolve_request(
     extracts filters — it is popped before mapping so it can never leak into
     ``extras``, and an unusable value degrades to ``None`` (= search anything).
     """
-    parsed = parse_filters_from_text(prompt)
+    parsed = parse_explicit_filters(prompt)
     llm_filters = SearchFilters()
     category: str | None = None
     if llm is not None and hasattr(llm, "extract_search_filters"):

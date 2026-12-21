@@ -20,7 +20,7 @@ from src.searcher.adapters.base import SiteBlockedError
 from src.searcher.anti_bot import detect_block, retry_with_backoff
 from src.searcher.filter_engine import FilterEngine
 from src.searcher.filters import SearchFilters
-from src.searcher.listing_filter import excluded_by_form_factor, is_wanted_ad
+from src.searcher.form_factor import excluded_by_form_factor, is_wanted_ad
 from src.searcher.pagination import scrape_pages
 from src.searcher.pricing import (
     BundleTerms,

@@ -8,7 +8,7 @@ from src.searcher.filters import (
     filters_from_mapping,
     from_cli,
     merge_filters,
-    parse_filters_from_text,
+    parse_explicit_filters,
     resolve_filters,
 )
 
@@ -44,36 +44,36 @@ def test_merge_extras_override_same_key():
 
 
 def test_parse_price_from_slovak_prompt():
-    f = parse_filters_from_text("mini PC do 400 EUR, AMD")
+    f = parse_explicit_filters("mini PC do 400 EUR, AMD")
     assert f.max_price == 400
 
 
 def test_parse_price_with_space_and_currency_symbol():
-    f = parse_filters_from_text("notebook od 1 200 € do 1 500 €")
+    f = parse_explicit_filters("notebook od 1 200 € do 1 500 €")
     assert f.min_price == 1200
     assert f.max_price == 1500
 
 
 def test_parse_price_range_with_dash():
-    f = parse_filters_from_text("grafika 300-500 EUR")
+    f = parse_explicit_filters("grafika 300-500 EUR")
     assert f.min_price == 300
     assert f.max_price == 500
 
 
 def test_parse_condition_and_shipping():
-    f = parse_filters_from_text("použitý notebook, doprava zdarma")
+    f = parse_explicit_filters("použitý notebook, doprava zdarma")
     assert f.condition == "used"
     assert f.shipping == "free"
 
 
 def test_parse_sort():
-    assert parse_filters_from_text("najlacnejšie SSD").sort == "price_asc"
-    assert parse_filters_from_text("najdrahšie SSD").sort == "price_desc"
+    assert parse_explicit_filters("najlacnejšie SSD").sort == "price_asc"
+    assert parse_explicit_filters("najdrahšie SSD").sort == "price_desc"
 
 
 def test_parse_empty_text_is_empty():
-    assert parse_filters_from_text("").is_empty()
-    assert parse_filters_from_text("bez filtra").is_empty()
+    assert parse_explicit_filters("").is_empty()
+    assert parse_explicit_filters("bez filtra").is_empty()
 
 
 def test_from_cli_parses_price_and_extras():

@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from src.config.models import AppConfig
 from src.domain.deal import Deal
 from src.llm import protocols
+from src.llm.payloads import JudgeVerdict
 
 DealLike = protocols.DealLike
 
@@ -53,7 +54,7 @@ class MockLLMClient:
         models_found = [d.title for d in current_deals]
         return f"DJI drone under 350 NOT {' '.join(models_found[:3])}"
 
-    async def judge_results(self, prompt: str, deals: Sequence[DealLike]) -> dict:
+    async def judge_results(self, prompt: str, deals: Sequence[DealLike]) -> JudgeVerdict:
         self.call_count += 1
         keep_urls = []
         for deal in deals:

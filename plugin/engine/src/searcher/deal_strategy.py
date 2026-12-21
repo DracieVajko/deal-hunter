@@ -13,7 +13,7 @@ from typing import Any
 
 from src.domain.brands import KNOWN_BRANDS
 from src.llm.protocols import DealLike
-from src.searcher.listing_filter import (
+from src.searcher.form_factor import (
     MINI_PC_HINTS,
     excluded_by_form_factor,
     is_wanted_ad,

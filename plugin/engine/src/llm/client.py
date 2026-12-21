@@ -15,6 +15,7 @@ from src.domain.brands import KNOWN_BRANDS
 from src.llm import protocols
 from src.llm.formatting import extract_json
 from src.llm.local_coordinator import LocalModelCoordinator, ensure_lmstudio_model
+from src.llm.payloads import JudgeVerdict
 
 DealLike = protocols.DealLike
 
@@ -838,7 +839,7 @@ class LLMClient:
         raw = await self._chat(system, user, max_tokens=40)
         return self._clean_query(raw, fallback=kw)
 
-    async def judge_results(self, prompt: str, deals: Sequence[DealLike]) -> dict:
+    async def judge_results(self, prompt: str, deals: Sequence[DealLike]) -> JudgeVerdict:
         """Classify each deal as keep/discard. Return {'keep': [urls]}.
 
         Python-first: listings that satisfy every explicit constraint are

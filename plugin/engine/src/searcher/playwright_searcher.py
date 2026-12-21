@@ -14,13 +14,14 @@ from playwright.async_api import Browser, BrowserContext, Page, Error as Playwri
 from src.config.models import AppConfig, Category, Condition, WebsiteConfig
 from src.diagnostics.selector_health import SelectorHealthTracker
 from src.llm.client import LLMClient
+from src.llm.payloads import PricePayload
 from src.searcher import sessions
 from src.searcher.adapters import Deal, get_adapter
 from src.searcher.adapters.base import SiteBlockedError
 from src.searcher.anti_bot import detect_block, retry_with_backoff
 from src.searcher.filter_engine import FilterEngine
 from src.searcher.filters import SearchFilters
-from src.searcher.listing_filter import excluded_by_form_factor, is_wanted_ad
+from src.searcher.form_factor import excluded_by_form_factor, is_wanted_ad
 from src.searcher.pagination import scrape_pages
 from src.searcher.pricing import (
     BundleTerms,
@@ -519,10 +520,10 @@ class PlaywrightSearcher:
             for index, (deal, _text) in enumerate(batch):
                 payload = results.get(f"L{index}")
                 if isinstance(payload, dict):
-                    self._apply_price_classification(deal, payload)
+                    self._apply_price_classification(deal, cast(PricePayload, payload))
 
     @staticmethod
-    def _apply_price_classification(deal: Deal, payload: dict) -> None:
+    def _apply_price_classification(deal: Deal, payload: PricePayload) -> None:
         """Merge a validated LLM classification into an existing quote.
 
         Deterministic fields win when they matched; the model only fills gaps.
@@ -569,11 +570,13 @@ class PlaywrightSearcher:
 
         price_from = quote.price_from or payload.get("price_from") is True
         price_max = quote.price_max_eur
-        if price_max is None and payload.get("price_max_eur") is not None:
-            price_max = float(payload["price_max_eur"])
+        payload_price_max = payload.get("price_max_eur")
+        if price_max is None and payload_price_max is not None:
+            price_max = float(payload_price_max)
         regular_price = quote.regular_price_eur
-        if regular_price is None and payload.get("regular_price_eur") is not None:
-            regular_price = float(payload["regular_price_eur"])
+        payload_regular_price = payload.get("regular_price_eur")
+        if regular_price is None and payload_regular_price is not None:
+            regular_price = float(payload_regular_price)
 
         warnings = tuple(
             dict.fromkeys([*quote.warnings, *(payload.get("warnings") or [])])

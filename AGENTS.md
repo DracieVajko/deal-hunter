@@ -22,6 +22,19 @@ Layout:
 Read `docs/AGENTS-plugin.md` before touching `plugin/` and `docs/ENGINE.md` before touching
 `bridge/` or `engine/` internals.
 
+## Mirror rule: one engine, two trees
+
+`../connector/engine/` is a copy of this tree; `../connector/engine/FORK.md` records every
+difference and its status. The connector and the standalone engine ship separately and each
+keeps its own files, but the engine code inside them is shared:
+
+- Make a change to shared engine code (`src/`, `tests/`, `requirements.txt`, …) in **both**
+trees in the same session, or record it in `FORK.md` with a status.
+- Never fix a bug in one tree and leave the other silently broken, and never restructure one
+tree to suit the other.
+- Check before finishing: `python ../connector/tools/check_fork_parity.py`. Every file it
+lists as undocumented drift must be mirrored or written into `FORK.md`.
+
 Run these before and after any change:
 
 ```bash
@@ -31,6 +44,7 @@ node --check plugin/main.js && node --check plugin/node/worker.cjs && node --che
 python tools/check_bridge.py                 # bridge behaviour, no browser needed
 python tools/sync_payload.py --check         # plugin payload copies must match sources
 python tools/check_types.py                 # mypy: connector + engine/src
+python ../connector/tools/check_fork_parity.py  # drift against the connector's copy
 ```
 
 Engine tests (906 collected on 2026-12-18: 895 passed, 11 skipped; the multi-browser

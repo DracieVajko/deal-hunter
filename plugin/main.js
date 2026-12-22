@@ -395,6 +395,11 @@ if (channel) {
         reply({ type: 'settings-response', reqId: reqId, ok: true, status: data });
         return;
       }
+      if (msg.action === 'cache-clear') {
+        const data = await callBridge('cache', { action: 'clear' }, BUDGET.fast);
+        reply({ type: 'settings-response', reqId: reqId, ok: true, status: data });
+        return;
+      }
       reply({
         type: 'settings-response',
         reqId: reqId,

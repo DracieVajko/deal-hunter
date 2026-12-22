@@ -235,6 +235,27 @@ $('reset').addEventListener('click', async function () {
   }
 });
 
+$('clear').addEventListener('click', async function () {
+  setResult('Clearing the search cache…', '');
+  const answer = await ask('cache-clear', 90000);
+  if (!answer) {
+    setResult('The plugin did not answer.', 'bad');
+    return;
+  }
+  if (!answer.ok) {
+    setResult(answer.message || 'Cache clear failed.', 'bad', answer.hint || '');
+    return;
+  }
+  const data = answer.status || {};
+  const stats = data.stats || {};
+  setResult(
+    'Cache cleared (' + (data.cleared === undefined ? '?' : data.cleared) + ' entries).',
+    'ok',
+    'entries now: ' + (stats.entries === undefined ? '?' : stats.entries) +
+      ' · cached deals: ' + (stats.deals === undefined ? '?' : stats.deals)
+  );
+});
+
 $('check').addEventListener('click', async function () {
   setResult('Checking the engine…', '');
   const answer = await ask('status', 90000);

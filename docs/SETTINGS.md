@@ -53,6 +53,17 @@ search finishes in about 7–9 s on bazos and 13–28 s on alza once the page an
 The engine's own CLI still honours its model chain. If you run the development CLI (`python -m src.cli`) from `engine/`
 directly, that is its business, not the plugin's.
 
+## Cache and cleanup
+
+The settings page has a **Clear cache** button: it empties the engine's
+scraped-page cache (`deals_cache` with `action: "clear"`). A search already
+clears that cache by default (`fresh: true`), so the button is for a stuck or
+interrupted run.
+
+Reports are pruned automatically: the engine keeps the newest `keep_runs`
+(default 5) runs per search folder, and the database backup keeps the newest
+five copies. The plugin's own `state/` folder is the only place it writes.
+
 ## Browser
 
 | Key | Engine field | Notes |

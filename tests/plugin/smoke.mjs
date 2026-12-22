@@ -360,6 +360,11 @@ async function main() {
     equal(healthCall.params.args, {}, 'settings page: health probes no model');
     const unknown = await harness.askSettings('nope');
     check(unknown && unknown.ok === false, 'settings page: unknown action refused');
+    const cache = await harness.askSettings('cache-clear');
+    check(cache !== null, 'settings page: cache-clear answered');
+    const cacheCall = harness.state.nodeCalls.filter((c) => c.params.tool === 'cache').pop();
+    equal(cacheCall.params.args, { action: 'clear' },
+      'settings page: cache-clear clears the bridge cache');
   }
 
   // --- report ------------------------------------------------------------

@@ -144,7 +144,12 @@ class BaseAdapter(ABC):
         )
         deals: list[Deal] = []
         for element in elements[:max_results]:
-            deal = await self.extract_deal(page, element)
+            # One guard for every adapter: a broken card must not abort the page.
+            try:
+                deal = await self.extract_deal(page, element)
+            except (PlaywrightError, ValueError, AttributeError, TypeError) as exc:
+                logger.debug("[%s] Extract error: %s", self.name, exc)
+                deal = None
             if deal is not None:
                 deals.append(deal)
         return deals

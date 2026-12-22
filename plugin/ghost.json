@@ -5,7 +5,7 @@
   "description": "Find, compare and track real listings from Slovak, Czech, German and Dutch shops and marketplaces. Opens a real browser, normalises prices to EUR with shipping, keeps price history and writes reports. No model needed: the chat judges the listings.",
   "whenToUse": "Use when the user wants to find or compare a product they intend to buy, check what a marketplace currently offers, ask what was found earlier, look at price history or price drops for a listing, keep a watchlist with target prices, or read a previous search report.",
   "icon": "assets/icon.png",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "minCindyVersion": "0.1.143",
   "entry": "main.js",
   "command": "deals",
@@ -569,5 +569,5 @@
       }
     ]
   },
-  "releaseNotes": "Deal Hunter 0.2.2 adds a Reports folder setting: reports can be collected in Downloads or any folder you choose, and the engine config is never rewritten. Per-run output is leaner: JSON and Markdown are always written, CSV and XLSX only when the engine config enables them.\n\nNew Lidl.sk online-shop support. Kaufland is listed in the shop catalogue but disabled because the site blocks automated access (HTTP 403). The Alza profile now searches the whole catalogue instead of the notebook category, and a search honours pages_per_site, max_rounds and detail_enrichment passed in the tool call.\n\ndeals_search now asks before searching when the request is too vague: it returns concrete questions about the product, budget, condition and shops instead of opening a browser. Answer them, or pass clarify=false to search anyway.\n\nThe plugin package no longer contains its test suite or Python cache files."
+  "releaseNotes": "Deal Hunter 0.2.3 comes after 0.2.2 and keeps the same surfaces: the Cindy plugin, a stdio MCP server, a local HTTP/OpenAPI server and an agent skill over one Python engine.\n\nPlugin: the settings page has a Clear cache button that empties the engine's scraped-page cache on demand (a search already clears it by default).\n\nEngine: marketplace adapters now share one extraction guard in the search scaffold and one price-quote builder, so a broken card cannot abort a page and adapters no longer re-derive the same price signals. The adapter registry was simplified, the LLM judge verdict and price payload are typed, the listing form-factor filter was renamed to form_factor, and the Bing RSS reader rejects documents with a DTD.\n\nNo model is configured in the plugin: a search runs the engine's deterministic path and the chat judges the listings. Reports go to the plugin's own state folder by default; the Reports folder setting can point them elsewhere."
 }

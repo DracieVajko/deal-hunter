@@ -166,6 +166,7 @@ workers never leak one call's mode into the next. See
 - [`docs/SETTINGS.md`](docs/SETTINGS.md) — every setting and what it overrides
 - [`docs/AUTOMATIONS.md`](docs/AUTOMATIONS.md) — scheduled checks through Cindy or host schedulers
 - [`docs/ENGINE.md`](docs/ENGINE.md) — engine internals, bridge contract and typing notes
+- [`docs/UI.md`](docs/UI.md) — every UI and output surface, with screenshots
 - [`docs/AGENTS-plugin.md`](docs/AGENTS-plugin.md) — plugin maintainer invariants
 - [`SECURITY_AUDIT_REPORT.md`](SECURITY_AUDIT_REPORT.md) — security review of the connector surfaces
 
@@ -196,3 +197,12 @@ License; see [`LICENSE`](LICENSE). For security reports see [`SECURITY.md`](SECU
 never commit `.env`, `state/`, saved sessions, browser profiles or flow recordings.
 
 Support development on [GitHub Sponsors](https://github.com/sponsors/DracieVajko).
+
+
+## Showcase
+
+![Deal Hunter showcase](docs/assets/showcase.gif)
+
+A short tour of the results dashboard, one run's detail and the plugin settings.
+Every surface and its output format is documented with screenshots in
+[`docs/UI.md`](docs/UI.md).

@@ -1,3 +1,4 @@
+import pytest
 """Watchlist persistence and CLI argument tests."""
 
 from typer.testing import CliRunner
@@ -45,3 +46,25 @@ def test_cli_add_passes_threshold_as_threshold(tmp_path, monkeypatch):
     assert saved is not None
     assert saved.alert_threshold_pct == 7.0
     assert saved.target_price_eur == 100.0
+
+
+@pytest.mark.asyncio
+async def test_check_prices_uses_the_searcher_and_records_the_sighting(tmp_path):
+    from src.domain.deal import Deal
+
+    class FakeSearcher:
+        def __init__(self):
+            self.calls = []
+
+        async def search(self, prompt, condition="any", category="any", **kwargs):
+            self.calls.append((prompt, condition, category))
+            return [Deal(url="https://x/1", title="Item", price_eur=80.0, condition="used", site_name="bazos")]
+
+    manager = WatchlistManager(path=tmp_path / "watchlist.json")
+    manager.add_item("https://x/1", "Item", target_price_eur=100.0, condition="used")
+    searcher = FakeSearcher()
+    checked = await manager.check_prices(searcher, None)
+    assert searcher.calls == [("Item", "used", "any")]
+    assert len(checked) == 1 and checked[0]["price_eur"] == 80.0
+    assert checked[0]["target_reached"] is True
+    assert WatchlistManager(path=tmp_path / "watchlist.json").get_item("https://x/1").last_price_eur == 80.0

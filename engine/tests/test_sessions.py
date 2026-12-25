@@ -139,3 +139,17 @@ def test_login_check_loads_saved_cookies_into_the_context(tmp_path, monkeypatch)
 
     assert login_module.check("ebay") is True
     assert fake.chromium.browser.context.cookies == cookies
+
+
+def test_session_path_rejects_traversal(tmp_path, monkeypatch):
+    monkeypatch.setattr(sessions, "SESSION_DIR", tmp_path)
+    for bad in ("../../config", "a/b", "..", "", "site id"):
+        with pytest.raises(ValueError):
+            sessions.session_path(bad)
+
+
+def test_remove_session_uses_the_safe_slug(tmp_path, monkeypatch):
+    monkeypatch.setattr(sessions, "SESSION_DIR", tmp_path)
+    (tmp_path / "ebay.json").write_text("[]", encoding="utf-8")
+    assert sessions.remove_session("ebay") is True
+    assert not (tmp_path / "ebay.json").exists()

@@ -1403,7 +1403,10 @@ def tool_login(engine: Engine, args: dict) -> dict:
         site = (args.get("site") or "").strip().lower()
         if not site:
             raise BridgeError("MISSING_ARGUMENT", "login forget needs 'site'.")
-        removed = session_store.remove_session(site)
+        try:
+            removed = session_store.remove_session(site)
+        except ValueError:
+            raise BridgeError("BAD_ARGUMENT", "login site must be a shop id such as 'ebay'.") from None
         return {"action": "forget", "site": site, "removed": removed}
 
     known = session_store.known_sites()

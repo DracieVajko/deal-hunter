@@ -11,13 +11,12 @@ import logging
 from typing import ClassVar
 from urllib.parse import quote_plus
 
-from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
+from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
 

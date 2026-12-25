@@ -13,7 +13,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 from src.text.normalize import fold
 
-from .base import BaseAdapter, Deal, SiteBlockedError
+from .base import BaseAdapter, Deal
 
 logger = logging.getLogger(__name__)
 

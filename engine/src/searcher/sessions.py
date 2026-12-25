@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -25,9 +26,20 @@ def _sessions_dir() -> Path:
 SESSION_DIR = _sessions_dir()
 
 
+_SITE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
+
+
 def session_path(site_id: str) -> Path:
-    """Return the cookie file for one site id."""
-    return SESSION_DIR / f"{site_id}.json"
+    """Return the cookie file for one site id.
+
+    The site id arrives from tool arguments (``deals_login forget``) and is
+    used as a file name, so it must stay a plain slug - never ``../`` or a
+    path separator.
+    """
+    site = (site_id or "").strip().lower()
+    if not _SITE_ID.fullmatch(site):
+        raise ValueError(f"Invalid site id: {site_id!r}")
+    return SESSION_DIR / f"{site}.json"
 
 
 def save_cookies(site_id: str, cookies: list[dict]) -> Path:

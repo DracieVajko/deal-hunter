@@ -210,13 +210,14 @@ class WatchlistManager:
 
     async def check_prices(self, searcher, llm) -> list[dict]:
         """Check all watchlist items for price changes."""
+        checked: list[dict] = []
         for item in self.items.values():
             if not item.alert_enabled:
                 continue
             
             try:
                 # Search for the item
-                deals = await self._search_item(item)
+                deals = await self._search_item(item, searcher)
                 
                 if not deals:
                     continue
@@ -261,17 +262,29 @@ class WatchlistManager:
                     await self._send_target_reached_alert(item, best_match)
                 
                 self._save()
+                checked.append({
+                    "url": item.url,
+                    "title": item.title,
+                    "price_eur": item.current_price_eur,
+                    "previous_price_eur": previous_price,
+                    "target_price_eur": item.target_price_eur,
+                    "target_reached": item.target_price_reached,
+                })
                 
             except Exception as e:
                 logger.error(f"Error checking price for {item.title}: {e}")
         
-        return []
+        return checked
     
-    async def _search_item(self, item: "WatchlistItem") -> list[Deal]:
-        """Search for item using searcher."""
-        # This would use the searcher - implementation depends on searcher interface
-        # For now, return empty list
-        return []
+    async def _search_item(self, item: "WatchlistItem", searcher=None) -> list[Deal]:
+        """Search for a watchlist item with the searcher passed by the caller."""
+        if searcher is None:
+            return []
+        return await searcher.search(
+            item.title,
+            condition=item.condition,
+            category=item.category,
+        )
     
     def _find_best_match(self, item: "WatchlistItem", deals: list[Deal]) -> Deal | None:
         """Find best matching deal from search results."""

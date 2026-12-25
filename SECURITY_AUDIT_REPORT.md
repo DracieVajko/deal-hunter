@@ -166,3 +166,9 @@ Re-ran the checks on the current tree after the plugin packaging changes.
 | Playwright dashboard UI suite | 27 passed (Chromium, Firefox, WebKit; includes axe accessibility checks when the axe package is installed) |
 
 No new security defects were found, so no code changed in this pass.
+
+- `engine/src/searcher/sessions.py` + `bridge/deal_hunter_bridge.py`: `deals_login forget`
+  now validates the site id against a strict slug regex before building the cookie path;
+  a traversal value such as `../../config` is rejected with `BAD_ARGUMENT` instead of
+  resolving outside the session folder. Covered by `tests/test_sessions.py` and
+  `tools/check_bridge.py`.

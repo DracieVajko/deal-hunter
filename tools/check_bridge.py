@@ -286,6 +286,7 @@ def main() -> int:
     expect_error("search", {"prompt": "x", "sites": ["doesnotexist"]}, "BAD_ARGUMENT")
     expect_error("history", {"limit": "many"}, "BAD_ARGUMENT")
     expect_error("deal", {"url": "https://example.invalid/nothing"}, "DEAL_NOT_FOUND")
+    expect_error("login", {"action": "forget", "site": "../../config"}, "BAD_ARGUMENT")
     expect_error("nope", {}, "UNKNOWN_TOOL")
 
     if options.with_search:

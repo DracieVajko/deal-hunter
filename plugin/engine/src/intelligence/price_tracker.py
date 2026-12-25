@@ -235,7 +235,7 @@ class AlertRuleEngine:
         self.notification_manager = notification_manager
 
     async def evaluate_rules(self) -> list[Alert]:
-        """Evaluate all active active rules and send triggered alerts.
+        """Evaluate all active rules and send triggered alerts.
 
         Returns the list of triggered ``Alert`` objects.
         """
@@ -282,15 +282,21 @@ class AlertRuleEngine:
             )
             alerts.append(alert)
 
+            delivered = True
             if self.notification_manager is not None:
                 try:
-                    await self.notification_manager.send_alert(
+                    delivered = await self.notification_manager.send_alert(
                         alert, channels=rule["channels"] or None
                     )
                 except Exception as exc:  # noqa: BLE001 - notification failure must not abort
                     logger.warning("Alert delivery failed for %s: %s", url, exc)
+                    delivered = False
 
-            # Record trigger time
-            self.storage.set_rule_last_triggered(url, now.isoformat())
+            # The cooldown starts only once the user was reached; a failed
+            # delivery stays due and is retried on the next run.
+            if delivered:
+                self.storage.set_rule_last_triggered(url, now.isoformat())
+            else:
+                logger.warning("Alert for %s was not delivered; it stays due", url)
 
         return alerts

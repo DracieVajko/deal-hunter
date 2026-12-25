@@ -45,9 +45,9 @@ class RunChangeReport:
     availability_change_count: int = 0
 
     def has_significant_changes(self, threshold_pct: float = 10.0) -> bool:
-        """Check if there are significant changes worth alerting."""
+        """True for new or removed deals, or a price move of at least *threshold_pct*."""
         return (
-            len(self.price_changes) > 0 or
+            any(abs(c["change_pct"]) >= threshold_pct for c in self.price_changes) or
             len(self.new_deals) > 0 or
             len(self.removed_deals) > 0
         )

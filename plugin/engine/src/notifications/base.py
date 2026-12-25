@@ -26,6 +26,10 @@ class Alert:
 class NotificationChannel(ABC):
     """Abstract base class for notification channels."""
 
+    # True for a channel that only echoes locally (the console). Its success
+    # does not prove that the user was reached when a real channel failed.
+    local_echo: bool = False
+
     def __init__(self, name: str, cooldown_minutes: int = 60):
         self.name = name
         self.cooldown_minutes = cooldown_minutes

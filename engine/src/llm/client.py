@@ -614,7 +614,10 @@ class LLMClient:
         available_local = list(self.llm_config.local)
         our_models = {model.model for model in available_local}
         if self._coordinator is not None:
-            safe, reason = self._coordinator.check_policy(our_models)
+            # The "wait" policy sleeps for minutes; keep other searches running.
+            safe, reason = await asyncio.to_thread(
+                self._coordinator.check_policy, our_models
+            )
             if not safe:
                 logger.info("Skipping local LLMs: %s", reason)
                 available_local = []
@@ -635,7 +638,8 @@ class LLMClient:
                 logger.info(f"Skipping local LLM {local.type} (circuit open)")
                 continue
             if local.type == "lmstudio" and getattr(self._coordinator, "policy", "never") in ("wait", "force"):
-                ensure_lmstudio_model(
+                await asyncio.to_thread(
+                    ensure_lmstudio_model,
                     local.model,
                     force=getattr(self._coordinator, "policy", "never") == "force",
                 )

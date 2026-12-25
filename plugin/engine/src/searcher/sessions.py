@@ -8,6 +8,8 @@ import os
 import re
 from pathlib import Path
 
+from src.utils.fileio import write_text_atomic
+
 logger = logging.getLogger(__name__)
 
 def _sessions_dir() -> Path:
@@ -23,7 +25,14 @@ def _sessions_dir() -> Path:
     return Path(__file__).resolve().parents[2] / "data" / "sessions"
 
 
-SESSION_DIR = _sessions_dir()
+# Explicit override. Left as None the folder is resolved on every use, because
+# the bridge sets DEAL_HUNTER_SESSIONS after this module may have been imported.
+SESSION_DIR: Path | None = None
+
+
+def session_dir() -> Path:
+    """The folder that holds the saved cookie files right now."""
+    return SESSION_DIR or _sessions_dir()
 
 
 _SITE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
@@ -39,14 +48,15 @@ def session_path(site_id: str) -> Path:
     site = (site_id or "").strip().lower()
     if not _SITE_ID.fullmatch(site):
         raise ValueError(f"Invalid site id: {site_id!r}")
-    return SESSION_DIR / f"{site}.json"
+    return session_dir() / f"{site}.json"
 
 
 def save_cookies(site_id: str, cookies: list[dict]) -> Path:
     """Persist cookies for *site_id*, creating the folder when needed."""
     path = session_path(site_id)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cookies, indent=2), encoding="utf-8")
+    # Cookies are live logins: the atomic writer creates the file private to the
+    # user (0600 on POSIX) and never leaves a half-written session behind.
+    write_text_atomic(path, json.dumps(cookies, indent=2))
     return path
 
 
@@ -107,5 +117,6 @@ __all__ = [
     "apply_session",
     "has_session",
     "load_cookies",
+    "session_dir",
     "session_path",
 ]

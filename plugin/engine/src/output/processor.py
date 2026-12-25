@@ -51,10 +51,10 @@ def _prune_old_runs(report_dir, keep_runs: int) -> None:
             for path in stems[old_stem]:
                 try:
                     path.unlink()
-                except OSError:
-                    pass
-    except Exception:
-        pass
+                except OSError as exc:
+                    logger.warning("Could not remove old report %s: %s", path.name, exc)
+    except OSError as exc:
+        logger.warning("Old reports were not pruned: %s", exc)
 
 
 @dataclass

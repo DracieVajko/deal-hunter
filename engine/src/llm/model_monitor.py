@@ -25,7 +25,7 @@ import logging
 import subprocess
 import time
 from dataclasses import dataclass
-from typing import Any, TypedDict
+from typing import TypedDict
 
 from src.config.models import LocalCoordinationConfig
 
@@ -70,7 +70,8 @@ class LocalModelMonitor:
             config = _Coord()
         self.config = config
         self._loaded_ours: set[str] = set()  # model keys we loaded
-        self._lock = asyncio.Lock()
+        self._lock: asyncio.Lock | None = None
+        self._lock_loop: asyncio.AbstractEventLoop | None = None
 
     # ------------------------------------------------------------------
     # Status helpers
@@ -142,6 +143,14 @@ class LocalModelMonitor:
     # Acquire / release
     # ------------------------------------------------------------------
 
+    def _slot_lock(self) -> asyncio.Lock:
+        """Lock for the running loop; one client may serve several asyncio.run calls."""
+        loop = asyncio.get_running_loop()
+        if self._lock is None or self._lock_loop is not loop:
+            self._lock = asyncio.Lock()
+            self._lock_loop = loop
+        return self._lock
+
     async def acquire(self, model_key: str, backend: str = "lmstudio") -> tuple[bool, str]:
         """Acquire a slot for *model_key* on *backend*.
 
@@ -166,23 +175,24 @@ class LocalModelMonitor:
             self._loaded_ours.add(model_key)
             return True, "policy 'force'"
 
-        # Already loaded?
-        if self._is_our_model_loaded(model_key, backend):
-            logger.info("Model %s already loaded on %s", model_key, backend)
-            self._loaded_ours.add(model_key)
-            return True, "already loaded"
-
-        # Check slot availability.
         deadline = time.monotonic() + self.config.wait_timeout_seconds
         while True:
-            loaded = self._count_loaded()
-            if loaded < self.config.max_concurrent_models:
-                # Slot free – load our model.
-                ok = await self._load(model_key, backend)
-                if ok:
+            # Count and load under one lock: without it two agents both see the
+            # free slot and load two models. The probes shell out, so they run
+            # off the event loop. The wait below happens outside the lock.
+            async with self._slot_lock():
+                # Re-checked every round: another agent may have loaded it.
+                if await asyncio.to_thread(self._is_our_model_loaded, model_key, backend):
+                    logger.info("Model %s already loaded on %s", model_key, backend)
                     self._loaded_ours.add(model_key)
-                    return True, f"loaded (was {loaded}/{self.config.max_concurrent_models})"
-                return False, f"failed to load {model_key}"
+                    return True, "already loaded"
+                loaded = await asyncio.to_thread(self._count_loaded)
+                if loaded < self.config.max_concurrent_models:
+                    ok = await self._load(model_key, backend)
+                    if ok:
+                        self._loaded_ours.add(model_key)
+                        return True, f"loaded (was {loaded}/{self.config.max_concurrent_models})"
+                    return False, f"failed to load {model_key}"
 
             # Slot full – wait.
             remaining = deadline - time.monotonic()

@@ -118,6 +118,15 @@ def remote_commit(
     return ""
 
 
+def _already_contains(root: Path, commit: str) -> bool:
+    """True when *commit* is part of the local history (local work is ahead)."""
+    try:
+        return _git(root, "merge-base", "--is-ancestor", commit, "HEAD").returncode == 0
+    except Exception as exc:
+        logger.debug("ancestry check failed: %s", exc)
+        return False
+
+
 def check_for_updates(
     repo_dir: str | Path | None = None,
     branch: str = DEFAULT_BRANCH,
@@ -132,7 +141,7 @@ def check_for_updates(
         result.current_commit = cur
         result.latest_commit = lat
         if cur and lat:
-            result.update_available = cur != lat
+            result.update_available = cur != lat and not _already_contains(root, lat)
             result.message = (
                 "Update available." if result.update_available else "Already up to date."
             )

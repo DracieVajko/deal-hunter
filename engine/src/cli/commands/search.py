@@ -516,6 +516,8 @@ async def _diamond_search_async(
         config.search.user_country = country.upper()
     if max_sites is not None:
         config.search.max_sites = max_sites
+    if winners:
+        config.search.winners_count = winners
 
     llm = LLMClient(config, deal_strategy=SearcherDealStrategy())
     try:

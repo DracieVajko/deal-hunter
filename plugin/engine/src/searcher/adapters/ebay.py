@@ -6,6 +6,7 @@ from urllib.parse import quote_plus
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
+from src.searcher.condition import detect_condition
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
@@ -227,11 +228,4 @@ class EbayAdapter(BaseAdapter):
 
     @staticmethod
     def _detect_condition(text: str) -> str:
-        t = text.lower()
-        if "refurbished" in t or "generalüberholt" in t or "generaluberholt" in t:
-            return "refurbished"
-        if "open box" in t or "opened" in t:
-            return "open_box"
-        if "new" in t or "neu" in t:
-            return "new"
-        return "used"
+        return detect_condition(text, default="used")

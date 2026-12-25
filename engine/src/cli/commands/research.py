@@ -63,7 +63,7 @@ def find_replacement(
     condition: str = typer.Option("any", "--condition", "-c", help="Filter: new, used, refurbished, open_box, any"),
     max_price: str | None = typer.Option(None, "--max-price", help="Maximum price in EUR"),
     min_price: str | None = typer.Option(None, "--min-price", help="Minimum price in EUR"),
-    winners: int = typer.Option(3, "--winners", "-w", help="How many top candidates to show"),
+    winners: int = typer.Option(3, "--winners", "-w", help="How many top candidates to show, the winner included"),
     output_dir: str = typer.Option("reports/replacement", "--output-dir", help="Output directory"),
 ):
     """Find replacement alternatives for a reference item."""
@@ -139,7 +139,7 @@ async def _find_replacement_async(
         typer.echo(f"  Site: {w['site_name']}  Price: {w['effective_price_eur']:.2f} EUR  Score: {w['score']}/100")
         for reason in w["reasons"][:5]:
             typer.echo(f"  - {reason}")
-    for ru in comparison.runner_ups:
+    for ru in comparison.runner_ups[: max(winners - 1, 0)]:
         typer.echo(f"\nRunner-up #{ru['rank']}: {ru['title']}")
         typer.echo(f"  Site: {ru['site_name']}  Price: {ru['effective_price_eur']:.2f} EUR  Score: {ru['score']}/100")
         for reason in ru["reasons"][:3]:

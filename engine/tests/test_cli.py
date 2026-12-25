@@ -22,7 +22,7 @@ def test_cli_app_has_no_duplicate_local_imports():
     import ast
     from pathlib import Path
 
-    tree = ast.parse(Path("src/cli/app.py").read_text(encoding="utf-8"))
+    tree = ast.parse((Path(__file__).resolve().parents[1] / "src/cli/app.py").read_text(encoding="utf-8"))
     module_names: set[str] = set()
     for node in tree.body:
         if isinstance(node, ast.Import):

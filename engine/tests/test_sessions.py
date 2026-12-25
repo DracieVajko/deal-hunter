@@ -81,7 +81,7 @@ def test_login_check_loads_saved_cookies_into_the_context(tmp_path, monkeypatch)
 
     cookies = [{"name": "sid", "value": "x", "domain": ".ebay.de", "path": "/"}]
     (tmp_path / "ebay.json").write_text(json.dumps(cookies), encoding="utf-8")
-    monkeypatch.setattr(login_module, "SESSION_DIR", tmp_path)
+    monkeypatch.setattr("src.searcher.sessions.SESSION_DIR", tmp_path)
 
     class FakePage:
         def goto(self, *args, **kwargs):

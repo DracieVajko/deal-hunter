@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,9 +68,10 @@ class SchedulerService:
         self._stop = False
         self._worker_task: asyncio.Task | None = None
         self._in_flight: set[str] = set()
-        # File jobs are enqueued once per service invocation; the sidecar
-        # markers decide whether a single/watchdog job may run.
-        self._file_seen: set[str] = set()
+        # Local date on which each prompt file was last handled. One attempt per
+        # day: a failing prompt is not retried on every poll, and a watchdog in
+        # a long-running service becomes due again the next day.
+        self._file_seen: dict[str, date] = {}
 
     async def run(self, exit_when_idle: bool = False) -> None:
         """Main loop: enqueue due jobs, worker executes them serially.
@@ -85,7 +86,9 @@ class SchedulerService:
         try:
             while not self._stop:
                 await self._enqueue_due()
-                await self._enqueue_file_jobs()
+                # The daily batch exits when idle, so a later time of day would
+                # never come: it runs every prompt file it finds.
+                await self._enqueue_file_jobs(honour_schedule=not exit_when_idle)
                 if exit_when_idle and self.queue.waitlist_size == 0 and not self.queue.is_running:
                     logger.info("No due jobs left; exiting because exit_when_idle is set")
                     break
@@ -131,12 +134,14 @@ class SchedulerService:
             self._in_flight.add(job_id)
             logger.info("Enqueued scheduled job %s (%s)", job_id, job.prompt)
 
-    async def _enqueue_file_jobs(self) -> None:
+    async def _enqueue_file_jobs(self, honour_schedule: bool = False) -> None:
         """Enqueue prompt files from prompts/single and prompts/watchdog.
 
         Single jobs are skipped once their ``.done`` marker exists; watchdog
         jobs are skipped when their sidecar says they already ran today.
+        With *honour_schedule* a file waits for its ``schedule: HH:MM``.
         """
+        today = datetime.now().date()
         for directory, mode in (
             (self.single_dir, "once"),
             (self.watchdog_dir, "watchdog"),
@@ -144,15 +149,17 @@ class SchedulerService:
             for file_job in file_jobs.scan(directory, mode):
                 path = file_job.path
                 key = str(path.resolve())
-                if key in self._file_seen:
+                if self._file_seen.get(key) == today or f"file:{key}" in self._in_flight:
                     continue
                 if mode == "once" and file_jobs.is_done(path):
                     logger.info("Skipping completed single prompt %s", path.name)
-                    self._file_seen.add(key)
+                    self._file_seen[key] = today
                     continue
                 if mode == "watchdog" and file_jobs.ran_today(path):
                     logger.info("Skipping watchdog %s (already ran today)", path.name)
-                    self._file_seen.add(key)
+                    self._file_seen[key] = today
+                    continue
+                if honour_schedule and not file_jobs.is_due(file_job):
                     continue
                 job = ScheduledJob(
                     id=f"file:{key}",
@@ -163,10 +170,11 @@ class SchedulerService:
                     spec=ScheduleSpec(trigger="asap"),
                     enabled=True,
                     source_path=str(path),
+                    priority=file_job.priority,
                 )
                 await self.queue.submit(job)
                 self._in_flight.add(job.id)
-                self._file_seen.add(key)
+                self._file_seen[key] = today
                 logger.info("Enqueued %s prompt %s", mode, path.name)
 
     async def _worker(self) -> None:

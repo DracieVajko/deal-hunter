@@ -93,6 +93,7 @@ __all__ = [
     "Deal",
     "EbayAdapter",
     "FacebookAdapter",
+    "LidlAdapter",
     "ProfileAdapter",
     "SiteBlockedError",
     "get_adapter",

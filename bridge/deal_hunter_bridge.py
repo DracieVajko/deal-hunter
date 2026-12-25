@@ -1424,7 +1424,7 @@ def tool_login(engine: Engine, args: dict) -> dict:
     cdp_reachable = _cdp_reachable(cdp_endpoint)
     result = {
         "action": action,
-        "session_dir": str(session_store.SESSION_DIR),
+        "session_dir": str(session_store.session_dir()),
         "cdp_endpoint": cdp_endpoint,
         "cdp_reachable": cdp_reachable,
         "shops": rows,

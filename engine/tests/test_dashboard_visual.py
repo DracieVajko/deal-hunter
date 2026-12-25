@@ -91,9 +91,12 @@ def _assert_matches(url: str, browser, name: str, width: int, scheme: str) -> No
     BASELINE_DIR.mkdir(exist_ok=True)
     baseline_path = BASELINE_DIR / f"{name}.png"
 
-    if os.environ.get("UPDATE_BASELINES") == "1" or not baseline_path.exists():
+    if os.environ.get("UPDATE_BASELINES") == "1":
         baseline_path.write_bytes(shot)
         pytest.skip(f"baseline written: {baseline_path.name} (re-run to compare)")
+
+    assert baseline_path.exists(), (
+        f"{name}: baseline is missing; create it with UPDATE_BASELINES=1 and commit it")
 
     current = Image.open(io.BytesIO(shot)).convert("RGB")
     baseline = Image.open(baseline_path).convert("RGB")

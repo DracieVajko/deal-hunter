@@ -73,6 +73,16 @@ def trends(
     storage = StorageManager(config.storage.db_path)
     analyzer = TrendsAnalyzer(storage)
     
+    if format == "json":
+        import json
+        data = (
+            analyzer.analyze_category(category, days)
+            if category
+            else analyzer.get_all_category_trends(days)
+        )
+        typer.echo(json.dumps(data, indent=2, ensure_ascii=False, default=str))
+        return
+
     if category:
         result = analyzer.analyze_category(category, days)
         if "error" in result:
@@ -94,7 +104,7 @@ def trends(
             if trend_data.get("trend") == "insufficient_data":
                 continue
             emoji_for_trend = {"dropping": "📉", "rising": "📈", "stable": "➡️", "volatile": "📊"}.get(trend_data["trend"], "❓")
-            typer.echo(f"\n{trend_data['trend'].upper()} {trend_data['trend']} {emoji_for_trend} — {cat.title()}")
+            typer.echo(f"\n{trend_data['trend'].upper()} {emoji_for_trend} — {cat.title()}")
             typer.echo(f"  Avg change: {trend_data['avg_change_pct']:+.1f}% | Volatility: {trend_data['avg_volatility']:.1%} | Products: {trend_data['products_tracked']}")
             typer.echo(f"  📉 Dropping: {trend_data['dropping_count']} | 📈 Rising: {trend_data['rising_count']} | ➡️ Stable: {trend_data['stable_count']}")
 
@@ -182,17 +192,21 @@ def watchlist_check():
     from src.searcher.playwright_searcher import PlaywrightSearcher
     from src.storage.manager import StorageManager as SM
 
-    async def run() -> None:
+    from src.cli.search_service import build_notification_manager
+
+    async def run() -> tuple[int, int]:
         config = load_config()
         db_storage = SM(config.storage.db_path)
-        wl_manager = WatchlistManager(db_storage, NotificationManager())
+        wl_manager = WatchlistManager(db_storage, build_notification_manager(config))
         browser = BrowserManager(config)
         async with PlaywrightSearcher(config, MockLLMClient(config), db_storage, browser) as searcher:  # type: ignore[arg-type]  # MockLLMClient duck-types the LLMClient methods the searcher calls
-            await wl_manager.check_prices(searcher, None)
+            checked = await wl_manager.check_prices(searcher, None)
+        wanted = sum(1 for item in wl_manager.get_all() if item.alert_enabled)
+        return len(checked), wanted
 
     typer.echo("🔍 Checking watchlist prices...")
-    asyncio.run(run())
-    typer.echo("✅ Price check completed")
+    found, wanted = asyncio.run(run())
+    typer.echo(f"{'✅' if found == wanted else '⚠️'} Current price found for {found} of {wanted} item(s)")
 
 
 @watchlist_app.command("trends")

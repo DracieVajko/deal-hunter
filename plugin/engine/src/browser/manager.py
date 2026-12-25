@@ -225,31 +225,41 @@ class BrowserManager:
                 state["running"] = False
 
         # Only main-frame navigations matter; sub-frames do not carry consent UI.
-        page.on(
-            "framenavigated",
-            lambda frame: (
-                asyncio.create_task(handle_cookies())
-                if frame == page.main_frame
-                else None
-            ),
-        )
+        # The event loop keeps only weak references to tasks, so hold them here.
+        tasks: set[asyncio.Task] = set()
+
+        def on_navigated(frame) -> None:
+            if frame == page.main_frame:
+                task = asyncio.create_task(handle_cookies())
+                tasks.add(task)
+                task.add_done_callback(tasks.discard)
+
+        page.on("framenavigated", on_navigated)
 
     async def close(self) -> None:
-        """Close the browser and Playwright, without killing a CDP-attached browser."""
-        if self._cdp_connected:
-            # Only disconnect. Closing the context would close the user's own
-            # browser window and every tab in it.
-            if self._browser and hasattr(self._browser, "close"):
-                await self._browser.close()
-        else:
-            if self._context and hasattr(self._context, "close"):
-                await self._context.close()
-            if self._browser and hasattr(self._browser, "close"):
-                await self._browser.close()
+        """Close the browser and Playwright, without killing a CDP-attached browser.
+
+        Closing a crashed browser raises. Each step is therefore guarded, so
+        cleanup cannot discard the deals a finished search already collected or
+        hide the error that ended it.
+        """
+        # Over CDP only disconnect. Closing the context would close the user's
+        # own browser window and every tab in it.
+        context = None if self._cdp_connected else self._context
+        browser, playwright = self._browser, self._playwright
         self._browser = None
         self._context = None
         self._cdp_connected = False
-        if self._playwright:
-            await self._playwright.stop()
-            self._playwright = None
-
+        self._playwright = None
+        for label, target, method in (
+            ("context", context, "close"),
+            ("browser", browser, "close"),
+            ("playwright", playwright, "stop"),
+        ):
+            action = getattr(target, method, None)
+            if action is None:
+                continue
+            try:
+                await action()
+            except Exception as exc:  # noqa: BLE001 - cleanup must not mask the search result
+                logger.warning("Browser cleanup (%s) failed: %s", label, exc)

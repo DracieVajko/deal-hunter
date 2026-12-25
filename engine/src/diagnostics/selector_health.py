@@ -331,15 +331,14 @@ health_tracker = SelectorHealthTracker()
 
 async def run_health_check(config, browser_manager) -> dict:
     """Run a quick health check on all enabled sites."""
-    from src.searcher.adapters import get_adapter
+    from src.searcher.adapters.factory import build_adapter
     
     results = {}
     for site in config.search.websites:
         if not site.enabled:
             continue
         try:
-            adapter_cls = get_adapter(site.adapter_class)
-            adapter = adapter_cls()
+            adapter = build_adapter(site)
             page = await browser_manager.get_page()
             start = time.perf_counter()
             deals = await adapter.search(page, "test query", max_results=5)

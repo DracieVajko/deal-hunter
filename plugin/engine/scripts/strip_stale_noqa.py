@@ -21,12 +21,18 @@ FILES = [
 
 PATTERN = re.compile(r"  # noqa: BLE001 -- [^\n]*")
 
-for rel in FILES:
-    path = Path(rel)
-    text = path.read_text(encoding="utf-8")
-    new_text, count = PATTERN.subn("", text)
-    if count:
-        path.write_text(new_text, encoding="utf-8")
-        print(f"{rel}: removed {count} stale noqa directives")
-    else:
-        print(f"{rel}: no stale noqa found")
+
+def main() -> None:
+    for rel in FILES:
+        path = Path(rel)
+        text = path.read_text(encoding="utf-8")
+        new_text, count = PATTERN.subn("", text)
+        if count:
+            path.write_text(new_text, encoding="utf-8")
+            print(f"{rel}: removed {count} stale noqa directives")
+        else:
+            print(f"{rel}: no stale noqa found")
+
+
+if __name__ == "__main__":
+    main()

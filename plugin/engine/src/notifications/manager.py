@@ -38,15 +38,24 @@ class NotificationManager:
         self._seen[message] = now
         return True
 
-    async def send_alert(self, alert: Alert, channels: list[str] | None = None):
-        """Send alert through specified channels (or all if None)."""
+    async def send_alert(self, alert: Alert, channels: list[str] | None = None) -> bool:
+        """Send alert through specified channels (or all if None).
+
+        Returns False when delivery failed and the caller should retry later:
+        every real channel that was tried failed, or no channel was available.
+        A channel still in its cooldown already delivered this alert, so it
+        counts as reached. The console only decides when it is the sole target.
+        """
+        outcomes: dict[bool, list[bool]] = {True: [], False: []}
         targets = channels or [c.name for c in self.channels]
         for channel in self.channels:
             if channel.name not in targets:
                 continue
             if not channel._check_cooldown(alert.title):
                 logger.debug(f"Alert {alert.title} in cooldown for {channel.name}")
+                outcomes[channel.local_echo].append(True)
                 continue
+            success = False
             try:
                 success = await channel.send(alert)
                 if success:
@@ -56,6 +65,8 @@ class NotificationManager:
                     logger.warning(f"Failed to send alert via {channel.name}")
             except Exception as e:
                 logger.error(f"Error sending alert via {channel.name}: {e}")
+            outcomes[channel.local_echo].append(bool(success))
+        return any(outcomes[False] or outcomes[True])
 
     def check_rules(self, context: dict) -> list[Alert]:
         """Evaluate alert rules against context and return triggered alerts."""

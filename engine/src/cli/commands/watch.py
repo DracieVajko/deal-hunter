@@ -8,6 +8,7 @@ import typer
 from playwright.async_api import async_playwright
 
 from src.config import load_config
+from src.searcher.currency import parse_price, to_eur
 from src.storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -21,6 +22,23 @@ TITLE_SELECTORS = [
     "h1", ".product-title", ".product-name", "[itemprop='name']",
     "meta[property='og:title']",
 ]
+
+
+def _text_price_eur(raw: str) -> float | None:
+    """Price in EUR from shop text such as ``1.299,00 €`` or ``32 990 Kč``."""
+    parsed = parse_price(raw)
+    return round(parsed[0], 2) if parsed else None
+
+
+async def _meta_price_eur(page, raw: str) -> float | None:
+    """Price in EUR from the Open Graph amount, which is machine-formatted."""
+    try:
+        amount = float(raw.strip())
+    except ValueError:
+        return _text_price_eur(raw)
+    tag = await page.query_selector("meta[property='product:price:currency']")
+    currency = (await tag.get_attribute("content") if tag else None) or "EUR"
+    return round(to_eur(amount, currency.strip()), 2)
 
 
 async def _fetch_product(page, url: str) -> dict:
@@ -65,13 +83,11 @@ async def _fetch_product(page, url: str) -> dict:
                 el = await page.query_selector(sel)
                 raw = await el.inner_text() if el else None
             if raw:
-                import re
-                m = re.search(r"(\d[\d\s.,]*)", raw)
-                if m:
-                    num = m.group(1).replace(" ", "").replace(",", ".")
-                    if num.count(".") > 1:
-                        num = num.replace(".", "").replace(",", ".")
-                    price = float(num)
+                if sel.startswith("meta"):
+                    price = await _meta_price_eur(page, raw)
+                else:
+                    price = _text_price_eur(raw)
+                if price is not None:
                     break
         except Exception as exc:
             logger.debug("watch price selector %s failed: %s", sel, exc)
@@ -80,12 +96,9 @@ async def _fetch_product(page, url: str) -> dict:
         try:
             import re
             body = await page.inner_text("body")
-            m = re.search(r"(?:cena|price)[:\s]+(\d[\d\s.,]*)", body, re.IGNORECASE)
+            m = re.search(r"(?:cena|price)[:\s]+(\d[\d\s.,]*(?:€|eur|kč|czk|zł|pln|\$|usd|£|gbp)?)", body, re.IGNORECASE)
             if m:
-                num = m.group(1).replace(" ", "").replace(",", ".")
-                if num.count(".") > 1:
-                    num = num.replace(".", "").replace(",", ".")
-                price = float(num)
+                price = _text_price_eur(m.group(1))
         except Exception as exc:
             logger.debug("watch text price fallback failed: %s", exc)
 

@@ -15,6 +15,8 @@ from typing import Literal
 from playwright.async_api import ElementHandle
 from playwright.async_api import Error as PlaywrightError
 
+from src.searcher.condition import detect_condition
+
 logger = logging.getLogger(__name__)
 
 
@@ -162,13 +164,4 @@ async def extract_product_card(
 
 def _detect_condition(text: str) -> str:
     """Detect condition from text using keyword matching."""
-    text_lower = text.lower()
-    if any(k in text_lower for k in ["nový", "nové", "novo", "neu", "new", "nowe"]):
-        return "new"
-    if any(k in text_lower for k in ["repasované", "refurbished", "aufgearbeitet", "generalüberholt", "odnowione"]):
-        return "refurbished"
-    if any(k in text_lower for k in ["open box", "otevřená", "otevrena", "offene verpackung", "otwarte opakowanie"]):
-        return "open_box"
-    if any(k in text_lower for k in ["použité", "pouzite", "použité", "gebraucht", "used", "używane"]):
-        return "used"
-    return "unknown"
+    return detect_condition(text)

@@ -57,7 +57,7 @@ class FileJob:
     prompt: str
     condition: str = "any"
     category: str = "any"
-    schedule_time: str = "05:00"
+    schedule_time: str = ""  # "HH:MM" local time; empty = as soon as seen
     priority: str = "normal"  # "normal" | "priority"
 
 
@@ -110,6 +110,21 @@ def mark_watchdog_run(path: Path, run_id: str) -> None:
     )
 
 
+def is_due(job: FileJob, now: datetime | None = None) -> bool:
+    """True once today's local time has reached the file's ``schedule`` setting."""
+    if not job.schedule_time:
+        return True
+    try:
+        due = datetime.strptime(job.schedule_time, "%H:%M").time()
+    except ValueError:
+        logger.warning(
+            "%s: schedule %r is not HH:MM; running it as soon as possible",
+            job.path.name, job.schedule_time,
+        )
+        return True
+    return (now or datetime.now()).time() >= due
+
+
 def parse_prompt_file(path: Path, mode: str) -> FileJob:
     """Parse one prompt file. Raises ValueError when the prompt is empty."""
     text = path.read_text(encoding="utf-8", errors="replace")
@@ -152,7 +167,7 @@ def parse_prompt_file(path: Path, mode: str) -> FileJob:
         prompt=prompt,
         condition=meta.get("condition", "any").strip() or "any",
         category=meta.get("category", "any").strip() or "any",
-        schedule_time=meta.get("schedule", "05:00").strip() or "05:00",
+        schedule_time=meta.get("schedule", "").strip(),
         priority=meta.get("priority", "normal").strip() or "normal",
     )
 

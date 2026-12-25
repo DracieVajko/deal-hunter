@@ -9,9 +9,9 @@ from urllib.parse import quote_plus, urljoin
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
+from src.searcher.condition import detect_condition
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
-from src.text.normalize import fold
 
 from .base import BaseAdapter, Deal
 
@@ -159,13 +159,4 @@ class ProfileAdapter(BaseAdapter):
 
     @staticmethod
     def _detect_condition(text: str) -> str:
-        normalized = fold(text).lower()
-        if "open box" in normalized or "openbox" in normalized or "rozbalen" in normalized:
-            return "open_box"
-        if "refurbished" in normalized or "repasovan" in normalized or "rekonstruovan" in normalized:
-            return "refurbished"
-        if "new" in normalized or "novy" in normalized or "nove" in normalized:
-            return "new"
-        if "used" in normalized or "pouzit" in normalized or "bazar" in normalized:
-            return "used"
-        return "unknown"
+        return detect_condition(text, default="unknown")

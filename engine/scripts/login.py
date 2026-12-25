@@ -13,7 +13,8 @@ and reused, so scheduled runs never have to log in again.
     # 3. remove it
     python scripts/login.py --site facebook --logout
 
-Sessions are written to data/sessions/<site>.json, which is git-ignored.
+Sessions are written to data/sessions/<site>.json, which is git-ignored, or to
+the folder in DEAL_HUNTER_SESSIONS when that is set.
 They contain real login cookies: treat them like a password.
 """
 
@@ -31,8 +32,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from src.config import load_config  # noqa: E402
 from src.searcher.adapters import get_adapter  # noqa: E402
-
-SESSION_DIR = ROOT / "data" / "sessions"
+from src.searcher.sessions import save_cookies, session_path  # noqa: E402
 
 # Where a human has to sign in. Anything not listed uses the site root, which
 # is enough for sites that only set cookies on first visit.
@@ -64,7 +64,8 @@ def site_base_url(site: str) -> str:
 
 
 def session_file(site: str) -> Path:
-    return SESSION_DIR / f"{site}.json"
+    """The same file the searches read, including DEAL_HUNTER_SESSIONS."""
+    return session_path(site)
 
 
 def login_sites() -> list[str]:
@@ -89,7 +90,6 @@ def profile_dir(cfg) -> Path:
 def login(site: str, headless: bool = False) -> None:
     url = LOGIN_URLS.get(site, site_base_url(site))
     cfg = load_config()
-    SESSION_DIR.mkdir(parents=True, exist_ok=True)
     profile = profile_dir(cfg)
     profile.mkdir(parents=True, exist_ok=True)
 
@@ -113,8 +113,7 @@ def login(site: str, headless: bool = False) -> None:
             pass
 
         cookies = ctx.cookies()
-        target = session_file(site)
-        target.write_text(json.dumps(cookies, indent=2), encoding="utf-8")
+        target = save_cookies(site, cookies)
         ctx.close()
 
     print(f"\nSaved {len(cookies)} cookies to {target}")

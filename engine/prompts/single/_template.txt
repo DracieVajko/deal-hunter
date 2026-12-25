@@ -2,6 +2,8 @@
 # Copy this file, rename it without the leading underscore, edit the values.
 #
 # Optional settings (before ---). Delete a line to use the default.
+# schedule: local HH:MM. The always-running service waits for that time (no line =
+# as soon as possible); the daily batch runs every file at its own start time.
 category: any
 condition: any
 max_price:

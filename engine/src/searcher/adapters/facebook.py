@@ -4,9 +4,6 @@ from urllib.parse import quote_plus
 
 from playwright.async_api import Page
 
-from src.searcher.filters import SearchFilters
-from src.searcher.site_profiles import SiteProfile
-
 from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
@@ -24,20 +21,8 @@ class FacebookAdapter(BaseAdapter):
     results_selector = '[role="feed"]'
     item_selector = '[role="feed"] > div > div > div > div > a'
 
-    async def search(
-        self,
-        page: Page,
-        query: str,
-        max_results: int = 20,
-        filters: SearchFilters | None = None,
-        category: str = "any",
-        profile: SiteProfile | None = None,
-    ) -> list[Deal]:
-        return await self._search_cards(
-            page, query, max_results, filters, category, profile,
-            navigate_kwargs={"wait_until": "networkidle", "timeout": 45000},
-            wait_selector=self.results_selector,
-        )
+    search_wait_on_results = True
+    search_navigate_kwargs: ClassVar[dict | None] = {"wait_until": "networkidle", "timeout": 45000}
 
     def default_search_url(self, query: str) -> str:
         base = self.base_url.rstrip("/")

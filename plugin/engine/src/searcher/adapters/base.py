@@ -61,6 +61,15 @@ class BaseAdapter(ABC):
     results_selector: str = ""      # Main results container selector
     item_selector: str = ""         # Individual item selector
 
+    # Search-scaffold knobs for the shared concrete ``search`` below.
+    # Adapters that only forward to ``_search_cards`` set these instead of
+    # overriding ``search``. A ``None`` wait selector waits for item_selector.
+    search_first_timeout: ClassVar[int] = 20000
+    search_blocked_suffix: ClassVar[str] = ""
+    search_navigate_kwargs: ClassVar[dict | None] = None
+    search_wait_selector: ClassVar[str | None] = None
+    search_wait_on_results: ClassVar[bool] = False
+
     def __init__(
         self,
         base_url: str | None = None,
@@ -80,7 +89,6 @@ class BaseAdapter(ABC):
         # Explicit conversion table (config search.currency_rates merged over defaults).
         self.rates = merge_rates(rates) if rates is not None else None
 
-    @abstractmethod
     async def search(
         self,
         page: Page,
@@ -91,7 +99,21 @@ class BaseAdapter(ABC):
         profile: SiteProfile | None = None,
     ) -> list[Deal]:
         """Execute search on the site, return list of Deal objects."""
-        ...
+        wait_selector = (
+            self.results_selector if self.search_wait_on_results else self.search_wait_selector
+        )
+        return await self._search_cards(
+            page,
+            query,
+            max_results,
+            filters,
+            category,
+            profile,
+            navigate_kwargs=self.search_navigate_kwargs,
+            wait_selector=wait_selector,
+            first_timeout=self.search_first_timeout,
+            blocked_suffix=self.search_blocked_suffix,
+        )
 
     def default_search_url(self, query: str) -> str:
         """Adapter-specific URL used when no profile supplies one."""

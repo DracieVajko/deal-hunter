@@ -14,9 +14,6 @@ from urllib.parse import quote_plus
 
 from playwright.async_api import Page
 
-from src.searcher.filters import SearchFilters
-from src.searcher.site_profiles import SiteProfile
-
 from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
@@ -37,22 +34,11 @@ class LidlAdapter(BaseAdapter):
     results_selector = "a.odsc-tile__link"
     item_selector = 'li[id^="grid-item-"]'
 
-    async def search(
-        self,
-        page: Page,
-        query: str,
-        max_results: int = 20,
-        filters: SearchFilters | None = None,
-        category: str = "any",
-        profile: SiteProfile | None = None,
-    ) -> list[Deal]:
-        return await self._search_cards(
-            page, query, max_results, filters, category, profile,
-            # The grid renders skeleton tiles first; wait for a hydrated link,
-            # not just the tile, or extraction runs while every card is empty.
-            wait_selector="a.odsc-tile__link",
-            first_timeout=30000,
-        )
+    # The grid renders skeleton tiles first; wait for a hydrated link
+    # (results_selector), not just the tile, or extraction runs while
+    # every card is empty.
+    search_wait_on_results = True
+    search_first_timeout = 30000
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/q/search?q={quote_plus(query)}"

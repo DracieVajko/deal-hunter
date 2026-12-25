@@ -7,9 +7,6 @@ from urllib.parse import quote_plus
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
-from src.searcher.filters import SearchFilters
-from src.searcher.site_profiles import SiteProfile
-
 from .base import BaseAdapter, Deal
 
 logger = logging.getLogger(__name__)
@@ -37,19 +34,6 @@ class AmazonAdapter(BaseAdapter):
     seller_type = "marketplace"
     has_warranty = False
     warranty_note = "Amazon returns; third-party warranty varies."
-
-    async def search(
-        self,
-        page: Page,
-        query: str,
-        max_results: int = 20,
-        filters: SearchFilters | None = None,
-        category: str = "any",
-        profile: SiteProfile | None = None,
-    ) -> list[Deal]:
-        return await self._search_cards(
-            page, query, max_results, filters, category, profile
-        )
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/s?k={quote_plus(query)}"

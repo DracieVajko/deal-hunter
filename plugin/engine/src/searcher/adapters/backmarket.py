@@ -4,9 +4,6 @@ from urllib.parse import quote_plus
 
 from playwright.async_api import Page
 
-from src.searcher.filters import SearchFilters
-from src.searcher.site_profiles import SiteProfile
-
 from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
@@ -24,19 +21,7 @@ class BackMarketAdapter(BaseAdapter):
     has_warranty = True
     warranty_note = "BackMarket provides its own warranty on refurbished items."
 
-    async def search(
-        self,
-        page: Page,
-        query: str,
-        max_results: int = 20,
-        filters: SearchFilters | None = None,
-        category: str = "any",
-        profile: SiteProfile | None = None,
-    ) -> list[Deal]:
-        return await self._search_cards(
-            page, query, max_results, filters, category, profile,
-            blocked_suffix="session cannot be scraped",
-        )
+    search_blocked_suffix = "session cannot be scraped"
 
     def default_search_url(self, query: str) -> str:
         return f"{self.base_url}/sk-sk/search?q={quote_plus(query)}"

@@ -82,9 +82,9 @@ It lists `results_*.json` runs, shows deals, filtered-out listings and price
 alerts, escapes marketplace text, sets security headers and only accepts run
 paths that resolve inside the results directory.
 
-Known rough edge: on a narrow phone viewport the run table is cramped (the
-columns wrap rather than stacking). It stays readable but is not a designed
-mobile layout.
+On narrow phone viewports the tables scroll horizontally inside their card,
+and the header stacks cleanly; the page has a proper viewport meta and the
+title now reads "Deal Hunter".
 
 ## 4. Reports
 

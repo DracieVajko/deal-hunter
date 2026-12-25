@@ -1,4 +1,4 @@
-"""Web dashboard HTTP server for the Auto Deal Searcher.
+"""Web dashboard HTTP server for Deal Hunter.
 
 Serves search results from the results directory as a simple read-only HTML
 dashboard. Uses only the Python standard library (http.server) — no heavy
@@ -96,6 +96,15 @@ _PAGE_STYLE = """
   .breadcrumb { color: #6e6e73; font-size: 13px; margin-bottom: 16px; }
   .breadcrumb a { color: #005cbf; text-decoration: none; }
   .breadcrumb a:hover { text-decoration: underline; }
+  .table-wrap { margin-bottom: 24px; }
+  .table-wrap table { margin-bottom: 0; }
+  @media (max-width: 720px) {
+    .container { padding: 16px; }
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; }
+    .table-wrap table { min-width: 640px; }
+    th, td { padding: 10px 12px; }
+    .pros-cons { flex-direction: column; gap: 12px; }
+  }
 @media (prefers-color-scheme: dark) {
   body { background: #1c1c1e; color: #f5f5f7; }
   table { background: #2c2c2e; box-shadow: none; }
@@ -152,25 +161,28 @@ def _index_page(runs: list[SearchRun]) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Auto Deal Searcher — Results</title>
+<title>Deal Hunter — Results</title>
 {_PAGE_STYLE}
 </head>
 <body>
 <div class="container">
 <header>
-<h1>Auto Deal Searcher</h1>
+<h1>Deal Hunter</h1>
 <span class="subtitle">Search results dashboard &middot; {len(runs)} run{'s' if len(runs) != 1 else ''}</span>
 </header>
 <main>
 
 <h2>Search runs</h2>
+<div class="table-wrap">
 <table>
 <thead>
 <tr><th>Prompt</th><th>Date</th><th>Deals</th><th>Filtered out</th><th>Actions</th></tr>
 </thead>
 <tbody>{rows}</tbody>
 </table>
+</div>
 
 <p class="subtitle">Tip: click a deal title in a run to see its full details, specs, and price breakdown.</p>
 </main>
@@ -223,7 +235,7 @@ def _detail_page(run: SearchRun) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Auto Deal Searcher — {html.escape(run.prompt[:50])}</title>
+<title>Deal Hunter — {html.escape(run.prompt[:50])}</title>
 {_PAGE_STYLE}
 </head>
 <body>
@@ -238,12 +250,14 @@ def _detail_page(run: SearchRun) -> str:
 {alert_rows if alert_rows else ''}
 
 <h2>Deals</h2>
+<div class="table-wrap">
 <table>
 <thead>
 <tr><th>#</th><th>Title</th><th>Condition</th><th>Price</th><th>Score</th><th>Verdict</th><th>Link</th></tr>
 </thead>
 <tbody>{deal_rows}</tbody>
 </table>
+</div>
 
 <h2>Details</h2>
 {deal_details}

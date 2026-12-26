@@ -58,6 +58,10 @@ broad search anyway. Never invent a budget, a condition or a shop.
   filters; `candidates` is everything the run saw. Read the titles yourself: drop a laptop
   when the user asked for a mini PC, drop an accessory or a spare part, drop an implausibly
   cheap listing. Then rank the rest by value for the user's stated budget and needs.
+- **Phone results carry checks, not proof.** For a phone request, `cons` says when NFC, 5G
+  or the Android version is not stated, and quotes damage the seller admits. Pass that on:
+  tell the user to ask the seller, never that the phone has the feature. `ranking_notice`
+  means no model ranked the list, so your own judgement is needed.
 - **Use the user's own words** in `prompt`, in their language. "Mini PC 32 GB RAM pod 500
   eur" extracts better filters than "mini personal computer with thirty-two gigabytes".
 - **Leave filters out when the prompt already contains them.** Duplicating a price limit

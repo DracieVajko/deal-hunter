@@ -70,6 +70,7 @@ class SavedReport:
     md_path: str
     relevant: list = field(default_factory=list)
     filtered: list = field(default_factory=list)
+    ranking_notice: str = ""
 
     def __iter__(self):
         return iter((self.json_path, self.md_path))
@@ -92,12 +93,23 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         # --domain / output.domain from the CLI; None means auto-detect.
         # The CLI value overrides this one when it is given.
         self.domain_override = self.config.domain or None
+        # Listings a model really judged in the last run; 0 means rules only.
+        self.ai_ranked = 0
         # Where AI drafts are cached; a test may point it at a temp dir.
         self.draft_dir = AI_DRAFT_DIR
         # Determine user's preferred output currency
         self.output_currency = (
             self.full_config.search.default_currency or ""
         ).upper() or "EUR"
+
+    def _ranking_notice(self) -> str:
+        """Tell the reader when no model judged the results."""
+        if self.ai_ranked:
+            return ""
+        return (
+            "AI ranking was not available for this search. The order comes from simple "
+            "text and price rules, so check the listings yourself before you decide."
+        )
 
     def _format_price(self, deal) -> tuple[float, str]:
         """Convert the listed deal price to the user's output currency."""
@@ -233,10 +245,11 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
         deals = self._apply_brand_filter(deals)
 
         analyses = await self._analyze_deals(deals, prompt)
-        relevant = [a for a in analyses if not a.wrong_form_factor]
-        filtered = [a for a in analyses if a.wrong_form_factor]
-        for analysis in filtered:
-            analysis.filter_reason = "Form factor does not match the request"
+        for analysis in analyses:
+            if analysis.wrong_form_factor:
+                analysis.filter_reason = "Form factor does not match the request"
+        relevant = [a for a in analyses if not a.filter_reason]
+        filtered = [a for a in analyses if a.filter_reason]
 
         relevant, filtered = self._drop_price_outliers(relevant, filtered)
         relevant.sort(key=lambda analysis: analysis.score, reverse=True)
@@ -270,7 +283,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
 
         if filtered:
             logger.info(
-                "Filtered %d laptop/notebook listing(s) from the report",
+                "Filtered %d listing(s) from the report",
                 len(filtered),
             )
         _prune_old_runs(report_dir, max(1, int(self.config.keep_runs)))
@@ -279,6 +292,7 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
             md_path=str(md_path),
             relevant=relevant,
             filtered=filtered,
+            ranking_notice=self._ranking_notice() if deals else "",
         )
 
     def _apply_brand_filter(self, deals: list[Deal]) -> list[Deal]:
@@ -361,6 +375,11 @@ class ResultProcessor(AnalysisMixin, ReportMixin):
             "prompt": prompt or "",
             "generated_at": timestamp,
             "count": len(relevant),
+            "ranking": {
+                "method": "ai" if self.ai_ranked else "rules",
+                "ai_ranked_count": self.ai_ranked,
+                "notice": self._ranking_notice(),
+            },
             "duplicates_collapsed": duplicates_collapsed,
             "filtered_out_count": len(filtered),
             "site_plan": site_plan.as_dict() if site_plan is not None else None,

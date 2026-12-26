@@ -839,6 +839,13 @@ class LLMClient:
             "Write a SHORT marketplace search query (2-5 plain words) for items "
             "different from those already found. No quotes, no punctuation."
         )
+        # Sites match every word, so "mobil NFC Android" misses a seller who left
+        # one out. Without a model, each round drops a different word instead of
+        # repeating the first query.
+        words = kw.split()
+        if len(words) > 2:
+            drop = len(words) - 1 - (max(round_num, 2) - 2) % len(words)
+            kw = " ".join(words[:drop] + words[drop + 1 :])
         user = f"Original request: {prompt}\nAlready found: {titles}\nNew query:"
         raw = await self._chat(system, user, max_tokens=40)
         return self._clean_query(raw, fallback=kw)

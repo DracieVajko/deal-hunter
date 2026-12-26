@@ -3,6 +3,12 @@
 ## [Unreleased]
 
 ### Added
+- Phone searches without a model: other products, accessories, locked phones and
+  phones for parts go to `Filtered out` with the reason; a requested feature the
+  listing does not state (NFC, 5G, eSIM, Android version) is flagged instead of
+  assumed; cracked phones and Android 9 or older lose points.
+- The report, the JSON (`ranking`) and the command line say when no AI model
+  ranked the results.
 - Cross-site product links: the same normalized title on another shop is shown
   as `🔗 Also at` with a link and effective price; listings are not collapsed,
   so a cheaper copy with worse shipping/condition stays visible.

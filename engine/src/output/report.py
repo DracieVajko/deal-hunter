@@ -122,6 +122,9 @@ class ReportMixin(_Host):
             f"**Filtered out:** {len(filtered)}"
         )
         lines.append("")
+        notice = self._ranking_notice()
+        if notice and (relevant or filtered):
+            lines += [f"> ⚠️ {notice}", ""]
         site_plan_lines = (
             self._site_plan_lines(site_plan) if site_plan is not None else []
         )

@@ -49,6 +49,7 @@ class SearchResult:
     md_path: str | None
     results_dir: str
     site_plan: SitePlan | None = None
+    ranking_notice: str = ""
 
 
 def build_notification_manager(config: AppConfig) -> NotificationManager:
@@ -291,5 +292,6 @@ async def run_pipeline(
         json_path=json_path,
         md_path=md_path,
         results_dir=target_dir,
+        ranking_notice=getattr(saved, "ranking_notice", ""),
         site_plan=site_plan,
     )

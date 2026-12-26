@@ -190,6 +190,8 @@ async def _ask_async(
     typer.echo(f"Found {outcome.deal_count} deals. Results in {outcome.results_dir}/")
     typer.echo(f"JSON: {outcome.json_path}")
     typer.echo(f"Markdown: {outcome.md_path}")
+    if outcome.ranking_notice:
+        typer.echo(f"Note: {outcome.ranking_notice}")
 
 
 def run(
@@ -290,6 +292,7 @@ class SearchOutcome:
     json_path: str | None
     md_path: str | None
     results_dir: str
+    ranking_notice: str = ""
 
 
 async def run_search(
@@ -411,6 +414,7 @@ async def run_search(
         json_path=result.json_path,
         md_path=result.md_path,
         results_dir=result.results_dir,
+        ranking_notice=getattr(result, "ranking_notice", ""),
     )
 
 
@@ -450,6 +454,8 @@ async def run_async(
 
     outcome = await run_search(prompt, options=options, debug=debug)
     typer.echo(f"Found {outcome.deal_count} deals. Results in {outcome.results_dir}/")
+    if outcome.ranking_notice:
+        typer.echo(f"Note: {outcome.ranking_notice}")
 
 
 def diamond_search(

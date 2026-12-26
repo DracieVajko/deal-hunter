@@ -981,6 +981,7 @@ def tool_search(engine: Engine, args: dict) -> dict:
         "deterministic": ranking_state.deterministic,
         "model_calls_blocked": ranking_state.blocked_calls,
         "ranking": ranking_state.as_dict(),
+        "ranking_notice": (payload.get("ranking") or {}).get("notice", ""),
         # Every listing the search saw, each with its link, so an empty report
         # never means an answer without anything to open.
         "candidates": candidates,

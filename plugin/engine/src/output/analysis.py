@@ -22,6 +22,7 @@ from src.output.cross_site import cross_site_groups, product_key
 from src.output.domains import DomainProfile, detect, get
 from src.output.domains.ai import proposal_to_profile, propose_domain
 from src.output.domains.cache import load_drafts, save_draft
+from src.output.phone_fit import PhoneFit, assess_phone, is_phone_request, phone_capability
 from src.output.requirements import (
     apply_requirement_guard,
     extract_requirements,
@@ -80,6 +81,8 @@ class DealAnalysis:
     profile: DomainProfile | None = None
     filter_reason: str = ""
     also_at: list[dict] = field(default_factory=list)
+    # Set when the request is for a phone; a model may not overrule it.
+    phone_fit: PhoneFit | None = None
 
 
 from typing import TYPE_CHECKING
@@ -116,6 +119,7 @@ class AnalysisMixin(_Host):
     async def _analyze_deals(
         self, deals: list[Deal], prompt: str | None
     ) -> list[DealAnalysis]:
+        self.ai_ranked = 0
         if not deals:
             return []
 
@@ -347,6 +351,7 @@ class AnalysisMixin(_Host):
     def _merge_llm_analysis(
         self, analysis: DealAnalysis, data: dict, prompt: str | None
     ) -> None:
+        self.ai_ranked += 1
         score = data.get("score")
         if isinstance(score, (int, float)):
             analysis.llm_score = max(0.0, min(100.0, float(score)))
@@ -403,7 +408,7 @@ class AnalysisMixin(_Host):
         )
         if rescued:
             analysis.cons = kept
-            if not has_hard_defect(kept):
+            if not has_hard_defect(kept) and not analysis.filter_reason:
                 analysis.matches_requirements = True
 
         specs = data.get("specs")
@@ -560,6 +565,15 @@ class AnalysisMixin(_Host):
             deal, prompt, specs, seller_type, wrong_form, laptop, profile.name
         )
         cons.extend(messages)
+        phone_fit = None
+        if (self.domain_override or "phone") == "phone" and is_phone_request(prompt):
+            described = deal.metadata.get("description") or deal.metadata.get("card_text")
+            phone_fit = assess_phone(deal.title, str(described or ""), prompt)
+            if phone_fit.reject:
+                matches = False
+                cons.insert(0, phone_fit.reject)
+            pros = phone_fit.pros + pros
+            cons = phone_fit.cons + cons
 
         score = 50.0
         if wrong_form:
@@ -600,6 +614,8 @@ class AnalysisMixin(_Host):
             warranty=warranty,
             domain=profile.name,
             profile=profile,
+            filter_reason=phone_fit.reject if phone_fit else "",
+            phone_fit=phone_fit,
         )
 
     @staticmethod
@@ -749,7 +765,9 @@ class AnalysisMixin(_Host):
         relevant = [
             analysis
             for analysis in analyses
-            if not analysis.wrong_form_factor and comparable_price(analysis.deal) > 0
+            if not analysis.wrong_form_factor
+            and not analysis.filter_reason
+            and comparable_price(analysis.deal) > 0
         ]
         prices = [comparable_price(analysis.deal) for analysis in relevant]
         distinct = {round(comparable_price(analysis.deal), 2) for analysis in relevant}
@@ -785,7 +803,9 @@ class AnalysisMixin(_Host):
 
             if analysis.wrong_form_factor or not analysis.matches_requirements:
                 analysis.verdict = "skip"
-            elif analysis.score >= 70:
+            elif analysis.score >= 70 and (
+                analysis.phone_fit is None or analysis.phone_fit.score == 100
+            ):
                 analysis.verdict = "buy"
             elif analysis.score >= 45:
                 analysis.verdict = "watch"
@@ -867,7 +887,7 @@ class AnalysisMixin(_Host):
         if analysis.wrong_form_factor:
             requirement_fit = 0.0
         elif analysis.matches_requirements:
-            requirement_fit = 100.0
+            requirement_fit = analysis.phone_fit.score if analysis.phone_fit else 100.0
         else:
             requirement_fit = 15.0
 
@@ -878,6 +898,10 @@ class AnalysisMixin(_Host):
                 if (specs.get(key) or "").strip()
             )
             spec_match = float(round(100 * stated / len(profile.key_specs)))
+            if analysis.phone_fit is not None:
+                # How much the seller wrote says little; what the phone has
+                # matters more.
+                spec_match = round(0.3 * spec_match + 0.7 * phone_capability(specs))
         else:
             # An unknown product type has no vocabulary to grade against.
             spec_match = 50.0

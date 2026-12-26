@@ -38,6 +38,7 @@ class AnalysisHost(Protocol):
     llm: LLMClient | None
     domain_override: str | None
     draft_dir: Path
+    ai_ranked: int
 
 
 class ReportHost(AnalysisHost, Protocol):
@@ -52,6 +53,8 @@ class ReportHost(AnalysisHost, Protocol):
     ) -> list[tuple[str, WebSource]]: ...
 
     def _format_effective_price(self, deal: Deal) -> tuple[float, str]: ...
+
+    def _ranking_notice(self) -> str: ...
 
     @staticmethod
     def _price_marker(deal: Deal) -> str: ...

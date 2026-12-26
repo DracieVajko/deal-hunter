@@ -172,3 +172,14 @@ No new security defects were found, so no code changed in this pass.
   a traversal value such as `../../config` is rejected with `BAD_ARGUMENT` instead of
   resolving outside the session folder. Covered by `tests/test_sessions.py` and
   `tools/check_bridge.py`.
+
+## I. Review 2026-12-26
+
+| Severity | Finding | State |
+|---|---|---|
+| Medium | HTTP variant: concurrent calls shared one working directory, one set of engine patches and one stdout | fixed: calls run one at a time |
+| Medium | HTTP variant: a token holder could set `output_dir` to any folder and read `.md`/`.json`/`.csv`/`.xlsx` files from it through `deals_reports` | fixed: `output_dir` and `cdp_endpoint` are refused over HTTP |
+| Low | HTTP variant: unlimited request body, refused requests left their body in a kept-alive connection, token compared with `==`, engine path shown without a token | fixed |
+| Low | MCP variant: engine output reached stdout and could corrupt the protocol | fixed |
+
+Covered by `tests/plugin/test_surfaces.py`.

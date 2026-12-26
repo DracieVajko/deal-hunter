@@ -193,8 +193,12 @@ function runBridge(id, params) {
     });
   });
 
+  // Decode across chunk borders: a pipe may split one Slovak letter in two.
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+
   child.stdout.on('data', (chunk) => {
-    stdoutBytes += chunk.length;
+    stdoutBytes += Buffer.byteLength(chunk);
     if (stdoutBytes > MAX_STDOUT_BYTES) {
       try {
         child.kill('SIGKILL');
@@ -207,11 +211,11 @@ function runBridge(id, params) {
       });
       return;
     }
-    stdout += chunk.toString('utf8');
+    stdout += chunk;
   });
 
   child.stderr.on('data', (chunk) => {
-    const text = chunk.toString('utf8');
+    const text = chunk;
     stderrTail = (stderrTail + text).slice(-8000);
     stderrBuffer += text;
     const parts = stderrBuffer.split(/\r?\n/);

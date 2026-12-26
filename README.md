@@ -12,9 +12,8 @@ and more. Prices are normalised to EUR including shipping, and every listing com
 with its link. The surfaces need no model of their own: the calling agent (Cindy chat, Claude,
 Codex, ChatGPT, …) judges and ranks the listings.
 
-Current plugin build: **0.2.1** (market availability 0.1.4; 0.2.1 submitted for review on
-2026-12-18). The engine suite has **895 passing tests, 11 skipped**, plus 27 browser UI tests;
-the connector checks are `check_bridge` 168, `check_manifest` 190 and `smoke.mjs` 55.
+The plugin version is the `version` in [`plugin/ghost.json`](plugin/ghost.json). The Cindy
+marketplace can lag behind this repository.
 
 ## Surfaces
 
@@ -65,12 +64,14 @@ python bridge/deal_hunter_bridge.py health
 # 3. Checks
 node tests/plugin/smoke.mjs
 python tests/plugin/check_manifest.py
+python tests/plugin/test_surfaces.py
 python tools/check_bridge.py
 python tools/sync_payload.py --check
 python tools/check_types.py
 ```
 
-Install the plugin in Cindy (Forge path `ghost_forge_pack` / `ghost_forge_install`, or
+Install the plugin in Cindy (a `.cindy` file from the GitHub Releases page when one is
+published, the Forge path `ghost_forge_pack` / `ghost_forge_install`, or
 `python tools/build_package.py` for an unsigned `.cindy` import) — see
 [`docs/INSTALL.md`](docs/INSTALL.md).
 
@@ -187,7 +188,8 @@ python tools/check_types.py
 
 GitHub Actions runs `mypy src` and the engine test suite, then the connector checks
 (`sync_payload --check`, `check_manifest`, `check_bridge`, the Node syntax checks and
-`smoke.mjs`). The multi-browser dashboard UI suite takes minutes and is run separately.
+`smoke.mjs`, `test_surfaces.py`). A pushed `v*` tag that matches the manifest version also
+attaches the built `.cindy` file and its SHA-256 to a GitHub release. The multi-browser dashboard UI suite takes minutes and is run separately.
 Dependabot keeps pip and GitHub Actions dependencies updated with a 7-day cooldown.
 
 ## Contributing, license, security

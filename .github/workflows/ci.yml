@@ -3,9 +3,10 @@ name: CI
 on:
   push:
     branches: [master, "desloppify/**"]
+    tags: ["v*"]
   pull_request:
 
-# Least privilege: the workflow only reads the repository.
+# Least privilege: only the release job may write.
 permissions:
   contents: read
 
@@ -50,3 +51,31 @@ jobs:
           node --check plugin/node/worker.cjs
           node --check plugin/settings.js
           node tests/plugin/smoke.mjs
+          python tests/plugin/test_surfaces.py
+      - name: Pack the plugin
+        run: python tools/build_package.py --out dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deal-hunter-cindy
+          path: dist/
+
+  # Runs for a pushed tag such as v0.2.4: attaches the .cindy file so that nobody
+  # has to build it.
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [type-check, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, check the tag and attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          python3 tools/build_package.py --out dist --tag "$TAG"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/* --clobber

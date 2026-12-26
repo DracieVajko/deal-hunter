@@ -1,49 +1,67 @@
 <!doctype html>
+<html lang="en">
+<head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deal Hunter settings</title>
 <!-- Deal Hunter settings. The host supplies background and text colour; this page never paints them. -->
 <style>
+  :root {
+    color-scheme: light dark;
+    --dh-text: var(--text-primary, light-dark(#1f1f1c, #ececea));
+    --dh-muted: var(--text-secondary, light-dark(#5c5c57, #b4b4ae));
+    --dh-line: var(--border-default, light-dark(#d9d9d4, #45453f));
+    --dh-field: var(--surface, light-dark(#fff, #262622));
+    --dh-accent: var(--accent, light-dark(#2f6f4f, #7cc49b));
+    --dh-accent-text: var(--accent-fg, light-dark(#fff, #10251a));
+    --dh-ok: var(--success, light-dark(#2f6f4f, #7cc49b));
+    --dh-bad: var(--danger, light-dark(#a3372f, #f0958d));
+  }
+  body { margin: 0; padding: 12px; color: var(--dh-text); font-family: var(--font-sans, system-ui, sans-serif); }
+  :focus-visible { outline: 2px solid var(--dh-accent); outline-offset: 2px; }
   .row { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
-  .label { font-size: 12px; font-weight: 600; color: var(--text-secondary, #6b6b66); }
-  .hint { font-size: 12px; line-height: 1.45; color: var(--text-tertiary, #8a8a84); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; margin-bottom: 10px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); margin-bottom: 10px; gap: 10px; }
+  .label { font-size: 12px; font-weight: 600; color: var(--dh-muted); }
+  .hint { font-size: 12px; line-height: 1.45; color: var(--dh-muted); }
   .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  fieldset { border: 1px solid var(--border-default, #e4e4e0); border-radius: 10px; padding: 12px 14px 4px; margin: 0 0 14px; }
-  legend { font-size: 12px; font-weight: 600; padding: 0 6px; color: var(--text-secondary, #6b6b66); }
+  fieldset { border: 1px solid var(--dh-line); border-radius: 10px; padding: 12px 14px; margin: 0 0 14px; min-width: 0; }
+  legend { font-size: 12px; font-weight: 600; padding: 0 6px; color: var(--dh-muted); }
   input[type="text"], input[type="number"], select {
     width: 100%; box-sizing: border-box; min-width: 0; padding: 7px 9px; font: inherit; font-size: 13px;
-    border-radius: 8px; border: 1px solid var(--border-default, #e4e4e0);
-    background: var(--surface, #fff); color: inherit;
+    border-radius: 8px; border: 1px solid var(--dh-line);
+    background: var(--dh-field); color: inherit;
   }
   .field { display: flex; flex-direction: column; gap: 4px; }
   .field .hint { font-size: 11px; }
   button {
     padding: 7px 12px; font: inherit; font-size: 13px; border-radius: 8px; cursor: pointer;
-    border: 1px solid var(--border-default, #e4e4e0); background: var(--surface, #fff); color: inherit;
+    border: 1px solid var(--dh-line); background: var(--dh-field); color: inherit;
   }
-  button.primary { background: var(--accent, #2f6f4f); border-color: transparent; color: #fff; }
+  button.primary { background: var(--dh-accent); border-color: transparent; color: var(--dh-accent-text); }
   button:disabled { opacity: .55; cursor: default; }
   .status { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 8px;
-    border: 1px solid var(--border-default, #e4e4e0); color: var(--text-secondary, #6b6b66); }
-  .status.ok { border-color: var(--success, #2f6f4f); }
-  .status.bad { border-color: var(--danger, #a3372f); }
+    border: 1px solid var(--dh-line); color: var(--dh-muted); }
+  .status.ok { border-color: var(--dh-ok); }
+  .status.bad { border-color: var(--dh-bad); }
   pre { font-size: 12px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
     margin: 0; max-height: 260px; overflow: auto; }
-  .shops { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+  .shops { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 12px; margin-bottom: 8px; }
   .shops label { display: flex; gap: 6px; align-items: center; font-size: 13px; }
-  .shops .off { opacity: .55; }
+  .shops .off { color: var(--dh-muted); }
   code { font-size: 12px; }
   .footer { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
 </style>
-<body style="margin:0;padding:12px">
+</head>
+<body>
 
   <div class="footer">
-    <button id="save" class="primary">Save all</button>
-    <button id="check">Check engine</button>
-    <button id="health">Check browser</button>
-    <button id="reset">Reset plugin settings</button>
-    <button id="clear">Clear cache</button>
-    <span class="hint" id="saved"></span>
+    <button type="button" id="save" class="primary">Save all</button>
+    <button type="button" id="check">Check engine</button>
+    <button type="button" id="health">Check browser</button>
+    <button type="button" id="reset">Reset plugin settings</button>
+    <button type="button" id="clear">Clear cache</button>
+    <span class="hint" id="saved" role="status"></span>
   </div>
 
   <p class="hint" style="margin:0 0 12px">No model is configured here. The engine opens real shops and
@@ -52,41 +70,41 @@
   <fieldset>
     <legend>Engine</legend>
     <div class="row">
-      <span class="label">Engine folder</span>
+      <label class="label" for="engine_dir">Engine folder</label>
       <input id="engine_dir" type="text" placeholder="(bundled) engine" autocomplete="off" spellcheck="false">
       <span class="hint">Empty uses the copy inside this plugin. Another folder must contain
         <code>src/cli/app.py</code>, <code>config.yaml</code> and <code>data/deals.db</code>.</span>
     </div>
     <div class="grid">
       <div class="field">
-        <span class="label">Python interpreter</span>
+        <label class="label" for="python_exe">Python interpreter</label>
         <input id="python_exe" type="text" placeholder="python (from PATH)" autocomplete="off" spellcheck="false">
         <span class="hint">Full path to <code>python.exe</code> when Python is not on PATH.</span>
       </div>
       <div class="field">
-        <span class="label">Engine config file</span>
+        <label class="label" for="config_file">Engine config file</label>
         <input id="config_file" type="text" placeholder="config.yaml" autocomplete="off" spellcheck="false">
         <span class="hint">Relative to the engine folder. Read only — never rewritten.</span>
       </div>
       <div class="field">
-        <span class="label">Reports folder</span>
-        <input id="output_dir" type="text" placeholder="C:\\Users\\you\\Downloads\\DealHunter" autocomplete="off" spellcheck="false">
+        <label class="label" for="output_dir">Reports folder</label>
+        <input id="output_dir" type="text" placeholder="C:\Users\you\Downloads\DealHunter" autocomplete="off" spellcheck="false">
         <span class="hint">Where searches write their JSON/Markdown reports. Empty keeps the engine's folder.</span>
       </div>
     </div>
     <div class="grid">
       <div class="field">
-        <span class="label">Engine log level</span>
+        <label class="label" for="log_level">Engine log level</label>
         <select id="log_level">
           <option value="">INFO (default)</option>
-          <option value="INFO">INFO — shows each page scraped</option>
+          <option value="INFO">INFO: shows each page scraped</option>
           <option value="WARNING">WARNING — only problems</option>
           <option value="DEBUG">DEBUG — very verbose</option>
         </select>
         <span class="hint">INFO is what keeps a long search visibly alive.</span>
       </div>
       <div class="field">
-        <span class="label">Search time limit (minutes)</span>
+        <label class="label" for="search_timeout_minutes">Search time limit (minutes)</label>
         <input id="search_timeout_minutes" type="number" min="1" max="15" step="1" placeholder="15">
         <span class="hint">Hard ceiling per search, 1–15. Cindy caps a tool call at 15 minutes.</span>
       </div>
@@ -97,7 +115,7 @@
     <legend>Search defaults (override config.yaml in memory)</legend>
     <div class="grid3">
       <div class="field">
-        <span class="label">Market</span>
+        <label class="label" for="country">Market</label>
         <select id="country">
           <option value="">engine value</option>
           <option value="SK">SK — Slovakia</option>
@@ -107,26 +125,26 @@
         </select>
       </div>
       <div class="field">
-        <span class="label">Top picks per report</span>
+        <label class="label" for="winners">Top picks per report</label>
         <input id="winners" type="number" min="0" max="20" step="1" placeholder="engine value">
       </div>
       <div class="field">
-        <span class="label">Max shops per search</span>
+        <label class="label" for="max_sites">Max shops per search</label>
         <input id="max_sites" type="number" min="0" max="30" step="1" placeholder="no cap">
       </div>
     </div>
     <div class="grid3">
       <div class="field">
-        <span class="label">Pages per shop</span>
+        <label class="label" for="pages_per_site">Pages per shop</label>
         <input id="pages_per_site" type="number" min="1" max="10" step="1" placeholder="engine value">
       </div>
       <div class="field">
-        <span class="label">Refinement rounds</span>
+        <label class="label" for="max_rounds">Refinement rounds</label>
         <input id="max_rounds" type="number" min="1" max="5" step="1" placeholder="engine value">
         <span class="hint">1 is fastest and is what a deterministic run uses.</span>
       </div>
       <div class="field">
-        <span class="label">Product domain</span>
+        <label class="label" for="domain">Product domain</label>
         <select id="domain">
           <option value="">auto-detect</option>
           <option value="computer">computer</option>
@@ -140,7 +158,7 @@
     </div>
     <div class="grid3">
       <div class="field">
-        <span class="label">Listing detail pages</span>
+        <label class="label" for="detail_enrichment">Listing detail pages</label>
         <select id="detail_enrichment">
           <option value="">engine value (on)</option>
           <option value="on">read them — richer report, slower</option>
@@ -149,7 +167,7 @@
         <span class="hint">One page load per listing. Skipping keeps title and card price only.</span>
       </div>
       <div class="field">
-        <span class="label">Default condition</span>
+        <label class="label" for="condition_default">Default condition</label>
         <select id="condition_default">
           <option value="">engine value</option>
           <option value="any">any</option>
@@ -160,7 +178,6 @@
           <option value="marketplace">marketplace</option>
         </select>
       </div>
-      <div class="field"></div>
     </div>
   </fieldset>
 
@@ -168,7 +185,7 @@
     <legend>Browser</legend>
     <div class="grid3">
       <div class="field">
-        <span class="label">Browser</span>
+        <label class="label" for="browser_id">Browser</label>
         <select id="browser_id">
           <option value="">auto-detect</option>
           <option value="chrome">Google Chrome</option>
@@ -181,16 +198,16 @@
         </select>
       </div>
       <div class="field">
-        <span class="label">Window</span>
+        <label class="label" for="browser_headless">Window</label>
         <select id="browser_headless">
-          <option value="default">engine value</option>
+          <option value="">engine value</option>
           <option value="headless">hidden (headless)</option>
           <option value="visible">visible — watch it work</option>
         </select>
         <span class="hint">Visible is how you sign in to shops that need a login.</span>
       </div>
       <div class="field">
-        <span class="label">DevTools endpoint</span>
+        <label class="label" for="cdp_endpoint">DevTools endpoint</label>
         <input id="cdp_endpoint" type="text" placeholder="http://127.0.0.1:9222" autocomplete="off" spellcheck="false">
         <span class="hint">Attach to a browser you started yourself.</span>
       </div>
@@ -201,38 +218,37 @@
     <legend>Defaults for unattended runs</legend>
     <div class="grid3">
       <div class="field">
-        <span class="label">Alert window (days)</span>
+        <label class="label" for="alerts_days">Alert window (days)</label>
         <input id="alerts_days" type="number" min="1" max="90" step="1" placeholder="7">
       </div>
       <div class="field">
-        <span class="label">Alert threshold (%)</span>
+        <label class="label" for="alerts_threshold_pct">Alert threshold (%)</label>
         <input id="alerts_threshold_pct" type="number" min="0" max="90" step="0.5" placeholder="5">
       </div>
       <div class="field">
-        <span class="label">Watchlist alert (%)</span>
+        <label class="label" for="watchlist_alert_pct">Watchlist alert (%)</label>
         <input id="watchlist_alert_pct" type="number" min="0" max="90" step="0.5" placeholder="5">
       </div>
     </div>
     <div class="grid">
       <div class="field">
-        <span class="label">Keep unseen listings (days)</span>
+        <label class="label" for="prune_after_days">Keep unseen listings (days)</label>
         <input id="prune_after_days" type="number" min="7" max="3650" step="1" placeholder="30">
         <span class="hint">Only shops a run actually opened are pruned. 0/empty keeps the engine value.</span>
       </div>
       <div class="field">
-        <span class="label">Deals returned per search</span>
+        <label class="label" for="search_limit">Deals returned per search</label>
         <input id="search_limit" type="number" min="1" max="50" step="1" placeholder="15">
         <span class="hint">Keeps an automation's reply short without touching the report.</span>
       </div>
-      <div class="field"></div>
     </div>
   </fieldset>
 
   <fieldset>
     <legend>Shops in this plugin</legend>
     <div class="inline" style="margin-bottom:8px">
-      <button id="loadshops">Load shops</button>
-      <span class="hint" id="shopnote">Load to see the engine catalogue and switch shops on or off for this plugin.</span>
+      <button type="button" id="loadshops">Load shops</button>
+      <span class="hint" id="shopnote" role="status">Load to see the engine catalogue and switch shops on or off for this plugin.</span>
     </div>
     <div class="shops" id="shops"></div>
     <span class="hint">Unchecked shops stay in <code>config.yaml</code> untouched; they are skipped for
@@ -241,9 +257,10 @@
 
   <fieldset>
     <legend>Result</legend>
-    <div id="result" class="status">Not checked yet.</div>
+    <div id="result" class="status" role="status">Not checked yet.</div>
     <pre id="detail"></pre>
   </fieldset>
 
 <script src="settings.js"></script>
 </body>
+</html>

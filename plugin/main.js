@@ -48,7 +48,7 @@ const OVERRIDE_KEYS = [
 ];
 
 const INT_KEYS = ['winners', 'max_sites', 'pages_per_site', 'max_rounds',
-  'search_timeout_minutes', 'alerts_days', 'search_limit'];
+  'search_timeout_minutes', 'alerts_days', 'search_limit', 'prune_after_days'];
 const FLOAT_KEYS = ['alerts_threshold_pct', 'watchlist_alert_pct'];
 const NUMERIC_KEYS = INT_KEYS.concat(FLOAT_KEYS);
 const LIST_KEYS = ['shops_enable', 'shops_disable'];
@@ -59,6 +59,9 @@ const KV_KEYS = PATH_KEYS.concat(['search_timeout_minutes'], OVERRIDE_KEYS);
 const BUDGET = {
   fast: { timeoutMs: 45000 },
   health: { timeoutMs: 60000, maxTotalMs: 300000 },
+  // A sign-in waits for a person: up to 14 minutes, with a progress line every
+  // few seconds that keeps the silence window open.
+  login: { timeoutMs: 90000, maxTotalMs: 900000 },
   search: { timeoutMs: 120000, maxTotalMs: 900000 }
 };
 
@@ -66,7 +69,7 @@ const BUDGET = {
  * with `local` runs inside this file instead of the engine (settings writes). */
 const TOOLS = {
   deals_status: { bridge: 'status', budget: BUDGET.fast },
-  deals_health: { bridge: 'health', budget: BUDGET.fast },
+  deals_health: { bridge: 'health', budget: BUDGET.health },
   deals_sites: { bridge: 'sites', budget: BUDGET.fast },
   deals_search: { bridge: 'search', budget: BUDGET.search },
   deals_history: { bridge: 'history', budget: BUDGET.fast },
@@ -76,7 +79,7 @@ const TOOLS = {
   deals_reports: { bridge: 'reports', budget: BUDGET.fast },
   deals_cache: { bridge: 'cache', budget: BUDGET.fast },
   deals_prices: { bridge: 'prices', budget: BUDGET.fast },
-  deals_login: { bridge: 'login', budget: BUDGET.health },
+  deals_login: { bridge: 'login', budget: BUDGET.login },
   deals_configure: { local: 'configure', budget: BUDGET.fast }
 };
 
@@ -193,15 +196,20 @@ async function callBridge(tool, args, budget, callId) {
 
 /* --------------------------------------------------------- settings I/O --- */
 
-/** Read the raw /kv document so a write never drops keys this file does not own. */
+/** Read the raw /kv document so a write never drops keys this file does not own.
+ * A failed read throws: writing back an empty document would erase everything. */
 async function readRawKv() {
+  let body = null;
   try {
     const response = await fetch('/kv');
-    const body = await response.json();
-    return (body && (body.values || body.kv || body)) || {};
+    if (response.ok) body = await response.json();
   } catch (_) {
-    return {};
+    body = null;
   }
+  if (!body || typeof body !== 'object') {
+    throw new PluginError('SETTINGS_READ_FAILED', 'The stored settings could not be read, so nothing was changed.');
+  }
+  return body.values || body.kv || body;
 }
 
 async function writeRawKv(document) {
@@ -386,7 +394,7 @@ if (channel) {
         return;
       }
       if (msg.action === 'health') {
-        const data = await callBridge('health', {}, BUDGET.fast);
+        const data = await callBridge('health', {}, BUDGET.health);
         reply({ type: 'settings-response', reqId: reqId, ok: true, status: data });
         return;
       }

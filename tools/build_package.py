@@ -18,6 +18,8 @@ exist, no placeholder icon) and leaves the rest to Cindy:
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
 import sys
 import zipfile
@@ -39,7 +41,7 @@ def collect_files() -> list[Path]:
             continue
         if EXCLUDE_DIRS & set(path.relative_to(PLUGIN).parts):
             continue
-        if path.suffix in EXCLUDE_SUFFIXES:
+        if path.suffix in EXCLUDE_SUFFIXES or path.name == ".env":
             continue
         files.append(path)
     return files
@@ -65,7 +67,11 @@ def verify(manifest: dict, files: list[Path]) -> list[str]:
     return problems
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build the unsigned .cindy package.")
+    parser.add_argument("--out", type=Path, default=PLUGIN, help="Output folder (default: plugin/).")
+    parser.add_argument("--tag", default="", help="Release tag; must be v<manifest version>.")
+    options = parser.parse_args(argv)
     manifest_path = PLUGIN / "ghost.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     files = collect_files()
@@ -78,10 +84,18 @@ def main() -> int:
         return 1
 
     version = manifest["version"]
-    target = PLUGIN / f"{manifest['id']}-{version}.cindy"
+    if options.tag and options.tag != f"v{version}":
+        print(f"REFUSING to package: tag {options.tag} does not match version {version}")
+        return 1
+    options.out.mkdir(parents=True, exist_ok=True)
+    target = options.out / f"{manifest['id']}-{version}.cindy"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in files:
-            archive.write(path, str(path.relative_to(PLUGIN)).replace("\\", "/"))
+            # A fixed timestamp makes the same input give the same archive.
+            info = zipfile.ZipInfo(path.relative_to(PLUGIN).as_posix(), (2020, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, path.read_bytes())
 
     with zipfile.ZipFile(target) as archive:
         if archive.testzip() is not None:
@@ -92,9 +106,12 @@ def main() -> int:
             print("archive has no root ghost.json")
             return 1
 
+    digest = hashlib.sha256(target.read_bytes()).hexdigest()
+    target.with_name(target.name + ".sha256").write_text(f"{digest}  {target.name}\n", encoding="utf-8")
     size = target.stat().st_size
     print(f"built {target}")
     print(f"  {len(written)} files, {size / 1024:.1f} KiB")
+    print(f"  sha256 {digest}")
     print(f"  id={manifest['id']} version={version} command=${manifest.get('command')}")
     for name in sorted(written):
         print("   ", name)

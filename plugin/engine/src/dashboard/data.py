@@ -103,6 +103,9 @@ class ResultsStore:
         except (json.JSONDecodeError, OSError) as exc:
             logger.warning("Skipping unreadable results file %s: %s", path, exc)
             return None
+        if not isinstance(data, dict):
+            # "...-candidates.json" sits beside the report and holds a list.
+            return None
 
         deals = []
         for item in data.get("deals", []) or []:
@@ -128,12 +131,12 @@ class ResultsStore:
         return SearchRun(
             timestamp=timestamp,
             slug=slug,
-            prompt=data.get("prompt", ""),
-            generated_at=data.get("generated_at", ""),
+            prompt=str(data.get("prompt") or slug),
+            generated_at=str(data.get("generated_at") or ""),
             deal_count=len(deals),
             filtered_out_count=data.get("filtered_out_count", 0),
             site_count=len({d.site_name for d in deals}),
             path=path,
             deals=deals,
-            price_alerts=data.get("price_alerts", []) or [],
+            price_alerts=[a for a in data.get("price_alerts") or [] if isinstance(a, dict)],
         )

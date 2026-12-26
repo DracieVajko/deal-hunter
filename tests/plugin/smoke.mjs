@@ -13,6 +13,9 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import vm from 'node:vm';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN = join(HERE, '..', '..', 'plugin');
@@ -94,6 +97,7 @@ function createHarness(initialKv = {}, nodeResponder = () => ({ ok: true, result
           state.kvWrites.push(JSON.parse(options.body));
           state.kv = JSON.parse(options.body);
         }
+        if (state.kvReadFails) return { ok: false, status: 500, json: async () => ({}) };
         return { ok: true, json: async () => ({ ...state.kv }) };
       }
       if (String(url).startsWith('cindy-ghost://')) return { ok: true, json: async () => ({}) };
@@ -365,6 +369,50 @@ async function main() {
     const cacheCall = harness.state.nodeCalls.filter((c) => c.params.tool === 'cache').pop();
     equal(cacheCall.params.args, { action: 'clear' },
       'settings page: cache-clear clears the bridge cache');
+  }
+
+  // --- a failed settings read never becomes an erase ----------------------
+  {
+    const harness = createHarness({ country: 'DE', other: 'kept' });
+    harness.state.kvReadFails = true;
+    const result = await harness.callTool('deals_configure', { winners: '3' });
+    equal(result.errorCode, 'SETTINGS_READ_FAILED', 'configure: unreadable settings are reported');
+    check(harness.state.kvWrites.length === 0, 'configure: nothing written over unreadable settings');
+    harness.state.kvReadFails = false;
+    const prune = await harness.callTool('deals_configure', { prune_after_days: 'many' });
+    equal(prune.errorCode, 'BAD_SETTING', 'configure: prune_after_days must be a number');
+    await harness.callTool('deals_login', { action: 'open', site: 'ebay' });
+    equal(harness.state.nodeCalls[0].maxTotalMs, 900000, 'login: a person has the full host limit');
+  }
+
+  // --- worker: a letter split between two pipe chunks stays whole ----------
+  {
+    const folder = mkdtempSync(join(tmpdir(), 'deal-hunter-'));
+    const stub = join(folder, 'stub.cjs');
+    writeFileSync(stub, `if (/bridge\\.py$/.test(process.argv[1] || '')) {
+      const bytes = Buffer.from(JSON.stringify({ ok: true, data: 'Kúpeľňa' }));
+      const cut = bytes.indexOf(0xc3) + 1;
+      const { writeSync } = require('node:fs');
+      writeSync(1, bytes.subarray(0, cut));
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200);
+      writeSync(1, bytes.subarray(cut));
+      process.exit(0);
+    }`);
+    const text = await new Promise((resolve) => {
+      const worker = spawn(process.execPath, [join(PLUGIN, 'node', 'worker.cjs')], {
+        env: { ...process.env, NODE_OPTIONS: `--require "${stub.replaceAll('\\', '/')}"` },
+        stdio: ['pipe', 'pipe', 'inherit']
+      });
+      let out = '';
+      worker.stdout.setEncoding('utf8').on('data', (chunk) => { out += chunk; });
+      worker.on('close', () => resolve(out));
+      worker.stdin.end(JSON.stringify({
+        jsonrpc: '2.0', id: 1, method: 'bridge/call',
+        params: { tool: 'status', settings: { python_exe: process.execPath } }
+      }) + '\n');
+    });
+    rmSync(folder, { recursive: true, force: true });
+    check(text.includes('Kúpeľňa'), 'worker: split UTF-8 stays intact', text.slice(0, 200));
   }
 
   // --- report ------------------------------------------------------------

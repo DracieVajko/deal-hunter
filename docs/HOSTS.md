@@ -42,7 +42,8 @@ claude mcp add deal-hunter -- python "<abs>/DealHunter/variants/mcp/deal_hunter_
 
 The list of tools is read from `plugin/ghost.json`, so it is always the same 12 as the MCP/HTTP variants (Cindy adds `deals_configure`)
 (`deals_configure` is Cindy-only: outside Cindy there is no plugin settings store — use
-`--overrides` or `DEAL_HUNTER_OVERRIDES`).
+the `DEAL_HUNTER_OVERRIDES` environment variable, for example `{"country":"CZ","max_sites":2}`,
+or `--overrides` on the bridge CLI).
 
 ## Codex (MCP)
 
@@ -66,7 +67,7 @@ machine):
 ```bash
 # terminal 1 — the server, token-protected, local only
 set DEAL_HUNTER_TOKEN=some-long-secret
-python variants/http/deal_hunter_http.py --port 8791
+python variants/http/deal_hunter_http.py --port 8791 --public-url https://<your-host>
 
 # terminal 2 — a public HTTPS URL that proxies to it
 tailscale funnel 8791
@@ -113,7 +114,8 @@ curl -X POST http://127.0.0.1:8791/tools/deals_history \
 ```
 
 Per-call overrides without touching settings: header
-`X-Deal-Hunter-Overrides: {"max_sites":1,"max_rounds":1}`.
+`X-Deal-Hunter-Overrides: {"max_sites":1,"max_rounds":1}`. `output_dir` and `cdp_endpoint` are
+refused over HTTP. Calls run one at a time; a second one waits for the first.
 
 ## "Hermes" and other agent frameworks
 
@@ -121,7 +123,7 @@ If it takes MCP → stdio server above. If it takes OpenAPI / function definitio
 `http://127.0.0.1:8791/openapi.json`. If it only takes a shell → the bridge is a normal CLI:
 
 ```bash
-python bridge/deal_hunter_bridge.py deals_history --since-days 7
+python bridge/deal_hunter_bridge.py history --since-days 7
 ```
 
 Whatever the host, the JSON shape is identical (`{"ok": true, "tool": ..., "data": {...}}`), because
@@ -132,7 +134,7 @@ all four transports call the same bridge.
 | Capability | Cindy | MCP | HTTP/OpenAPI | Skill |
 |---|---|---|---|---|
 | Search, history, alerts, watchlist, reports | ✅ | ✅ | ✅ | ✅ |
-| Settings page / persistent plugin settings | ✅ | ❌ (`--overrides`) | ❌ (header) | ❌ |
+| Settings page / persistent plugin settings | ✅ | ❌ (`DEAL_HUNTER_OVERRIDES`) | ❌ (header) | ❌ |
 | Home-screen suggested tasks (recommendations) | ✅ | ❌ | ❌ | ❌ |
 | Automations that call the tools | ✅ | per host | via the host's scheduler | via the host's scheduler |
 | Automatic time ceiling + progress | ✅ | host-dependent | no (webhook timeout) | no |

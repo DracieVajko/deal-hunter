@@ -26,6 +26,7 @@ function setResult(text, kind, detail) {
   box.className = 'status' + (kind ? ' ' + kind : '');
   box.textContent = text;
   $('detail').textContent = detail || '';
+  box.scrollIntoView({ block: 'nearest' });
 }
 
 function flash(text) {
@@ -33,15 +34,13 @@ function flash(text) {
   setTimeout(function () { $('saved').textContent = ''; }, 2600);
 }
 
-/* /kv is a whole-document PUT, so preserve keys this page does not own. */
+/* /kv is a whole-document PUT, so preserve keys this page does not own. A failed
+ * read throws: saving on top of an empty document would erase everything. */
 async function readKv() {
-  try {
-    const response = await fetch('/kv');
-    const body = await response.json();
-    return (body && (body.values || body.kv || body)) || {};
-  } catch (_) {
-    return {};
-  }
+  const response = await fetch('/kv');
+  if (!response.ok) throw new Error('The stored settings could not be read (' + response.status + ').');
+  const body = await response.json();
+  return (body && (body.values || body.kv || body)) || {};
 }
 
 async function writeKv(next) {
@@ -62,7 +61,7 @@ async function load() {
   });
   for (const key of simpleKeys) {
     const value = stored[key];
-    $(key).value = value === undefined || value === null ? '' : String(value);
+    $(key).value = value === undefined || value === null || value === 'default' ? '' : String(value);
   }
   if (!$('search_timeout_minutes').value) $('search_timeout_minutes').value = '15';
   shopState = {
@@ -149,21 +148,17 @@ function ask(action, timeoutMs) {
       channel.removeEventListener('message', onMessage);
       resolve(null);
     }, timeoutMs || 60000);
-    channel.postMessage({ type: 'settings-request', reqId: reqId, action: action });
-    try {
-      fetch('cindy-ghost://deal-hunter/wake').catch(function () { /* retries are not needed */ });
-    } catch (_) {
-      /* ignore */
-    }
+    // Wake first: a sleeping main.js has no listener yet and would miss the request.
+    fetch('/wake').catch(function () { /* already awake */ }).then(function () {
+      channel.postMessage({ type: 'settings-request', reqId: reqId, action: action });
+    });
   });
 }
 
 function renderShops(sites, enabled) {
   const container = $('shops');
   container.innerHTML = '';
-  const configured = sites.filter(function (site) { return site.configured && site.enabled !== undefined; });
-  const catalogue = sites.filter(function (site) { return site.configured; });
-  const list = catalogue.length ? catalogue : configured;
+  const list = sites.filter(function (site) { return site.configured; });
   if (!list.length) {
     $('shopnote').textContent = 'The engine reports no configured shops. Add them to config.yaml.';
     return;
@@ -198,12 +193,16 @@ function renderShops(sites, enabled) {
 
 $('save').addEventListener('click', async function () {
   try {
-    const patch = collect();
-    for (const key of Object.keys(patch)) {
-      if (patch[key] === '') delete patch[key];
+    const invalid = NUMBER_KEYS.map($).find(function (field) { return !field.checkValidity(); });
+    if (invalid) {
+      invalid.reportValidity();
+      return;
     }
-    const current = await readKv();
-    const next = Object.assign({}, current, patch);
+    const next = Object.assign({}, await readKv(), collect());
+    // An emptied field means "use the engine value again", so its key goes away.
+    for (const key of PATH_KEYS.concat(NUMBER_KEYS, TEXT_KEYS)) {
+      if (next[key] === '') delete next[key];
+    }
     if (shopState) {
       if (shopState.enable.length) next.shops_enable = shopState.enable;
       else delete next.shops_enable;
@@ -218,7 +217,21 @@ $('save').addEventListener('click', async function () {
   }
 });
 
+let resetArmed = null;
+
+function disarmReset() {
+  clearTimeout(resetArmed);
+  resetArmed = null;
+  $('reset').textContent = 'Reset plugin settings';
+}
+
 $('reset').addEventListener('click', async function () {
+  if (!resetArmed) {
+    $('reset').textContent = 'Press again to reset';
+    resetArmed = setTimeout(disarmReset, 5000);
+    return;
+  }
+  disarmReset();
   try {
     const current = await readKv();
     for (const key of ALL_KEYS) delete current[key];
@@ -275,7 +288,11 @@ $('check').addEventListener('click', async function () {
 
 async function refreshShops() {
   const answer = await ask('sites', 90000);
-  if (!answer || !answer.ok) return;
+  if (!answer || !answer.ok) {
+    $('shopnote').textContent = 'The shops could not be loaded. ' +
+      ((answer && [answer.message, answer.hint].filter(Boolean).join(' ')) || 'The engine did not answer in time.');
+    return;
+  }
   const sites = (answer.status && answer.status.sites) || [];
   const enabledAnswer = await ask('status', 90000);
   const enabled = (enabledAnswer && enabledAnswer.ok && enabledAnswer.status.search)
@@ -291,7 +308,7 @@ $('loadshops').addEventListener('click', async function () {
 
 $('health').addEventListener('click', async function () {
   setResult('Checking the engine and the browser…', '');
-  const answer = await ask('health', 60000);
+  const answer = await ask('health', 120000);
   if (!answer) {
     setResult('No answer in time.', 'bad', 'Check the engine folder and the Python path, then try again.');
     return;
@@ -310,4 +327,4 @@ $('health').addEventListener('click', async function () {
   fill(answer.status);
 });
 
-load().catch(function () { /* the form still works with blanks */ });
+load().catch(function (err) { setResult(err.message || 'The stored settings could not be read.', 'bad'); });

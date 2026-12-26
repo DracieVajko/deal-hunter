@@ -1287,7 +1287,7 @@ def tool_watchlist(engine: Engine, args: dict) -> dict:
             raise BridgeError("MISSING_URL", "watchlist trend needs a 'url'.")
         return {"url": url, "trend": to_jsonable(manager.get_price_trend(url, days=int(args.get("days") or 30)))}
 
-    raise BridgeError("BAD_ACTION", f"Unknown watchlist action '{action}' (list|add|remove|trend).")
+    raise BridgeError("BAD_ACTION", f"Unknown watchlist action '{action}' (list|add|remove|trend|check).")
 
 
 def tool_reports(engine: Engine, args: dict) -> dict:
@@ -1493,12 +1493,35 @@ def _login_url(engine: Engine, site: str) -> str:
     raise BridgeError("UNKNOWN_SITE", f"No shop or catalogue entry named '{site}'.")
 
 
+async def _wait_for_sign_in(context, site: str, seconds: int, step: float = 5.0) -> list[dict]:
+    """Keep the newest cookies until time runs out or the person closes the window.
+
+    The log line is not decoration: the worker forwards it as progress, and a
+    host that hears nothing for its silence window kills the call before the
+    cookies are saved.
+    """
+    import asyncio
+
+    cookies: list[dict] = []
+    remaining = float(seconds)
+    while remaining > 0:
+        await asyncio.sleep(min(step, remaining))
+        remaining -= step
+        try:
+            if not context.pages:
+                break
+            cookies = await context.cookies()
+        except Exception:  # noqa: BLE001 - the browser was closed: keep what we have
+            break
+        logger.info("Waiting for the %s sign-in, %d s left; close the window when done",
+                    site, max(0, int(remaining)))
+    return cookies
+
+
 async def _interactive_login(
     engine: Engine, site: str, url: str, seconds: int, executable: str | None
 ) -> int:
     """Open a visible browser, let the human sign in, then save the cookies."""
-    import asyncio
-
     from playwright.async_api import async_playwright
 
     from src.searcher import sessions as session_store
@@ -1524,10 +1547,11 @@ async def _interactive_login(
             page = context.pages[0] if context.pages else await context.new_page()
             await page.goto(url, wait_until="domcontentloaded", timeout=60000)
             # Give the human time; the browser is visible, so the clock is theirs.
-            await asyncio.sleep(seconds)
-            cookies = await context.cookies()
+            cookies = await _wait_for_sign_in(context, site, seconds)
         finally:
-            await context.close()
+            # The person may have closed the window already.
+            with contextlib.suppress(Exception):
+                await context.close()
 
     if cookies:
         session_store.save_cookies(site, cookies)

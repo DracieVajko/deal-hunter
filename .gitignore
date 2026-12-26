@@ -11,6 +11,8 @@ scheduled.log
 .env
 *.env
 *.cindy
+*.cindy.sha256
+dist/
 
 # python / node
 __pycache__/

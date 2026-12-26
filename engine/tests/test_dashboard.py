@@ -150,3 +150,21 @@ def test_detail_page_escapes_condition_and_verdict():
     assert '&lt;script&gt;alert(&quot;c&quot;)&lt;/script&gt;' in html_out
     assert '<img src=x onerror="alert(1)">' not in html_out
     assert "&lt;img src=x onerror=" in html_out.lower()
+
+
+def test_candidate_lists_beside_a_report_do_not_break_the_index(tmp_path):
+    path = _write_result(tmp_path, "20261101_120000", "run-a", None, [{"title": "A", "price_eur": 1}])
+    path.with_name(path.stem + "-candidates.json").write_text('[{"url": "https://a.example"}]', encoding="utf-8")
+
+    runs = ResultsStore(tmp_path / "results").list_runs()
+    assert [run.slug for run in runs] == ["run-a"]
+    assert runs[0].prompt == "run-a"
+
+
+def test_detail_page_names_each_deal_and_fits_a_phone(tmp_path):
+    from src.dashboard.app import _detail_page
+
+    _write_result(tmp_path, "20261101_120000", "run-a", "p", [{"rank": 1, "title": "Mini <PC>", "price_eur": 1}])
+    page = _detail_page(ResultsStore(tmp_path / "results").list_runs()[0])
+    assert "<h3>#1 Mini &lt;PC&gt;</h3>" in page
+    assert 'name="viewport"' in page

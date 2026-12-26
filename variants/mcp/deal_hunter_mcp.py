@@ -10,9 +10,8 @@ Two deliberate choices:
   cannot drift from the plugin's. The bridge tool for ``deals_search`` is
   ``search`` — the prefix is the only mapping rule.
 * Calls run the bridge in-process (imported from ``bridge/``), so there is no
-  shell in the middle and the engine's own stdout noise stays out of the
-  protocol: the bridge redirects it to stderr, and this server redirects stderr
-  to stderr. stdout carries protocol lines only.
+  shell in the middle. The engine prints progress to stdout, so this server
+  points stdout at stderr while a tool runs; stdout carries protocol lines only.
 
 Run it directly to see the tool list:
 
@@ -25,6 +24,7 @@ import argparse
 import contextlib
 import importlib.util
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,9 +32,8 @@ SERVER_NAME = "deal-hunter"
 
 # Tools handled inside the Cindy plugin (they write the plugin's own settings),
 # not by the engine bridge. They are not offered here: outside Cindy there is no
-# /kv to write, and the same effect comes from --overrides or DEAL_HUNTER_OVERRIDES.
+# /kv to write, and the same effect comes from DEAL_HUNTER_OVERRIDES (a JSON object).
 LOCAL_ONLY = {"deals_configure"}
-SERVER_VERSION = "0.1.0"
 PROTOCOL_VERSION = "2024-11-05"
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,6 +49,21 @@ def load_bridge():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def server_version() -> str:
+    return json.loads(MANIFEST.read_text(encoding="utf-8")).get("version", "0")
+
+
+def env_overrides() -> dict:
+    """Settings for every call, from DEAL_HUNTER_OVERRIDES."""
+    raw = os.environ.get("DEAL_HUNTER_OVERRIDES", "").strip()
+    if not raw:
+        return {}
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise ValueError("DEAL_HUNTER_OVERRIDES must be a JSON object")
+    return parsed
 
 
 def load_tools() -> list[dict]:
@@ -84,10 +98,11 @@ def error_envelope(request_id, code: int, message: str) -> None:
     write({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}})
 
 
-def run_tool(bridge, tool: dict, arguments: dict) -> dict:
+def run_tool(bridge, tool: dict, arguments: dict, overrides: dict | None = None) -> dict:
     """Run one tool and shape the answer as MCP content."""
     try:
-        data = bridge.run(tool["_bridge"], arguments or {}, None)
+        with contextlib.redirect_stdout(sys.stderr):
+            data = bridge.run(tool["_bridge"], arguments or {}, None, overrides)
         text = json.dumps({"ok": True, "tool": tool["name"], "data": data},
                           ensure_ascii=False, indent=2)
         return {"content": [{"type": "text", "text": text}], "isError": False}
@@ -103,23 +118,25 @@ def run_tool(bridge, tool: dict, arguments: dict) -> dict:
         return {"content": [{"type": "text", "text": text}], "isError": True}
 
 
-def handle(bridge, tools_by_name, request: dict) -> None:
+def handle(bridge, tools_by_name, request: dict, overrides: dict | None = None) -> None:
     request_id = request.get("id")
     method = request.get("method")
     params = request.get("params") or {}
+    if not isinstance(params, dict):
+        params = {}
+
+    if "id" not in request:
+        return  # a notification never gets a reply, not even an error
 
     if method == "initialize":
         tool_result(request_id,
             {
                 "protocolVersion": PROTOCOL_VERSION,
                 "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": SERVER_NAME, "version": SERVER_VERSION},
+                "serverInfo": {"name": SERVER_NAME, "version": server_version()},
             },
         )
         return
-
-    if method in ("notifications/initialized", "initialized"):
-        return  # notification: no reply
 
     if method == "tools/list":
         tool_result(request_id,
@@ -142,7 +159,11 @@ def handle(bridge, tools_by_name, request: dict) -> None:
         if tool is None:
             error_envelope(request_id, -32602, f"Unknown tool '{name}'.")
             return
-        tool_result(request_id, run_tool(bridge, tool, params.get("arguments") or {}))
+        arguments = params.get("arguments") or {}
+        if not isinstance(arguments, dict):
+            error_envelope(request_id, -32602, "arguments must be an object.")
+            return
+        tool_result(request_id, run_tool(bridge, tool, arguments, overrides))
         return
 
     if method == "ping":
@@ -172,6 +193,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{tool['name']:<16} -> bridge:{tool['_bridge']:<9} {tool['description'][:70]}…")
         return 0
 
+    try:
+        overrides = env_overrides()
+    except ValueError as exc:
+        print(f"DEAL_HUNTER_OVERRIDES is not usable: {exc}", file=sys.stderr)
+        return 2
+
     bridge = load_bridge()
     tools_by_name = {tool["name"]: tool for tool in tools}
 
@@ -184,7 +211,10 @@ def main(argv: list[str] | None = None) -> int:
         except json.JSONDecodeError:
             error_envelope(None, -32700, "Invalid JSON.")
             continue
-        handle(bridge, tools_by_name, request)
+        if not isinstance(request, dict):
+            error_envelope(None, -32600, "Expected one JSON-RPC object per line.")
+            continue
+        handle(bridge, tools_by_name, request, overrides)
     return 0
 
 

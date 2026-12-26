@@ -53,6 +53,9 @@ _PAGE_STYLE = """
   header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
   h1 { font-size: 24px; font-weight: 600; margin: 0; letter-spacing: -0.5px; }
   h2 { font-size: 18px; font-weight: 600; margin: 24px 0 12px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 16px 0 8px; overflow-wrap: anywhere; }
+  h1 { overflow-wrap: anywhere; }
+  a:focus-visible { outline: 2px solid #0071e3; outline-offset: 2px; }
   .subtitle { color: #6e6e73; font-size: 14px; }
   table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 24px; }
   th { text-align: left; padding: 12px 16px; font-weight: 600; font-size: 13px; color: #6e6e73; text-transform: uppercase; letter-spacing: 0.5px; background: #f9f9f9; }
@@ -84,7 +87,7 @@ _PAGE_STYLE = """
   .alert-title { font-weight: 600; margin-bottom: 4px; }
   .specs-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
   .spec { background: #f9f9f9; padding: 8px 12px; border-radius: 8px; font-size: 13px; }
-  .spec-label { color: #6e6e73; }
+  .spec-label { color: #6e6e73; margin-right: 6px; }
   .spec-value { font-weight: 600; }
   .pros-cons { display: flex; gap: 24px; margin-top: 16px; }
   .pros-cons > div { flex: 1; }
@@ -100,6 +103,7 @@ _PAGE_STYLE = """
   .table-wrap table { margin-bottom: 0; }
   @media (max-width: 720px) {
     .container { padding: 16px; }
+    header { flex-direction: column; align-items: flex-start; gap: 8px; }
     .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; }
     .table-wrap table { min-width: 640px; }
     th, td { padding: 10px 12px; }
@@ -141,8 +145,8 @@ def _index_page(runs: list[SearchRun]) -> str:
     rows = ""
     if not runs:
         rows = """
-        <tr><td colspan="5" style="text-align:center; padding: 40px; color: #86868b;">
-            No search results found. Run a search first with <code>ads run --prompt "..."</code>.
+        <tr><td colspan="5" style="text-align:center; padding: 40px;">
+            No search results found. Run a search first, from your agent or with <code>python -m src.cli run --prompt "..."</code>.
         </td></tr>
         """
     else:
@@ -194,7 +198,7 @@ def _index_page(runs: list[SearchRun]) -> str:
 def _detail_page(run: SearchRun) -> str:
     deal_rows = ""
     if not run.deals:
-        deal_rows = '<tr><td colspan="7" style="text-align:center; padding: 30px; color: #86868b;">No deals found in this run.</td></tr>'
+        deal_rows = '<tr><td colspan="7" style="text-align:center; padding: 30px;">No deals found in this run.</td></tr>'
     else:
         for d in run.deals:
             verdict_class = d.verdict if d.verdict in ("buy", "watch", "skip") else "watch"
@@ -223,6 +227,7 @@ def _detail_page(run: SearchRun) -> str:
     deal_details = ""
     for d in run.deals[:5]:
         deal_details += f"""
+        <h3>#{d.rank} {html.escape(d.title)}</h3>
         <div class="specs-row">
         <div class="spec"><span class="spec-label">Site</span><span class="spec-value">{html.escape(d.site_name)}</span></div>
         <div class="spec"><span class="spec-label">Price</span><span class="spec-value">{d.effective_price_eur:.2f} €</span></div>
@@ -235,6 +240,8 @@ def _detail_page(run: SearchRun) -> str:
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Deal Hunter — {html.escape(run.prompt[:50])}</title>
 {_PAGE_STYLE}
 </head>
@@ -259,8 +266,7 @@ def _detail_page(run: SearchRun) -> str:
 </table>
 </div>
 
-<h2>Details</h2>
-{deal_details}
+{f'<h2>Details</h2>{deal_details}' if deal_details else ''}
 
 <p class="subtitle">Generated {html.escape(run.generated_at)}. Source file: {html.escape(run.path.name)}</p>
 </main>

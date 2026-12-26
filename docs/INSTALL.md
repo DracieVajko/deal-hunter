@@ -45,7 +45,12 @@ It answers with `engine_ready`, `browser_ready` and the detected browsers. No mo
 so it returns immediately.
 
 ## 3a. Cindy plugin
-Two ways, depending on whether Cindy's plugin-authoring tools are available in your session.
+
+**Ready-made file**: when a release is published, download `deal-hunter-<version>.cindy` from the
+[Releases page](https://github.com/DracieVajko/deal-hunter/releases) and import it on Cindy's plugin
+page. Python and the engine packages from step 1 are still needed.
+
+From a checkout there are two ways, depending on whether Cindy's plugin-authoring tools are available.
 
 **With Forge** (the official path): ask Cindy to pack and install
 
@@ -59,7 +64,7 @@ The manifest ships its own icon (`plugin/assets/icon.png`); Forge reuses it.
 **Without Forge** (what this repository ships): build the unsigned package and import it by hand.
 
 ```bash
-python tools/build_package.py     # writes plugin/deal-hunter-0.2.1.cindy
+python tools/build_package.py     # writes plugin/deal-hunter-<version>.cindy
 ```
 
 The archive mirrors a Forge package exactly — `ghost.json` at the root — but it is not
@@ -67,8 +72,7 @@ signed or schema-validated by Cindy's packer. Import it from Cindy's plugin page
 or drag the file in). If the importer refuses an unsigned local package, use the Forge path above;
 the source is identical.
 
-Known id: `deal-hunter`, command: `deals`, version `0.2.1`, `minCindyVersion 0.1.143`.
-The public market currently serves 0.1.4; 0.2.1 was submitted for review on 2026-12-18.
+Id: `deal-hunter`, command: `deals`; the version and `minCindyVersion` are in `plugin/ghost.json`.
 
 After install, open the plugin's settings and:
 
@@ -95,7 +99,8 @@ Register `variants/mcp/deal_hunter_mcp.py` as a stdio server. Copy-paste blocks 
 ```bash
 set DEAL_HUNTER_TOKEN=some-long-secret
 python variants/http/deal_hunter_http.py --port 8791
-# then expose it over HTTPS: tailscale funnel 8791
+# for a tunnel: tailscale funnel 8791, and start the server with
+#   --public-url https://<your-host>   so /openapi.json names the right address
 ```
 
 Import `http://127.0.0.1:8791/openapi.json` (or the funnel URL) wherever the host accepts an

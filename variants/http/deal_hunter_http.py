@@ -9,7 +9,7 @@ It serves three things from one process:
 
     GET  /openapi.json      OpenAPI 3.1 document, one operation per tool
     POST /tools/{name}      run one tool, JSON body = tool arguments
-    GET  /health            liveness, engine path, tool count
+    GET  /health            liveness, engine found or not, tool count
 
 Bind address is 127.0.0.1 by default and authentication is always on: a token is
 required to bind anywhere else, and a fresh one is generated and printed when none
@@ -26,11 +26,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hmac
 import importlib.util
 import json
 import os
 import secrets
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -43,6 +45,17 @@ SERVER_NAME = "deal-hunter"
 # Handled inside the Cindy plugin (plugin settings), not by the bridge. Not
 # exposed over HTTP: there is no /kv to write outside Cindy.
 LOCAL_ONLY = {"deals_configure"}
+
+MAX_BODY_BYTES = 256 * 1024
+
+# The bridge changes the working directory, patches the engine and redirects
+# stdout for the whole process, so two calls must never overlap.
+RUN_LOCK = threading.Lock()
+
+# Overrides that name a file, a folder or a program endpoint stay with whoever
+# starts the server. A remote caller could otherwise point the report folder at
+# a private directory and read it back through deals_reports.
+SERVER_ONLY_OVERRIDES = {"output_dir", "cdp_endpoint"}
 
 
 def load_bridge():
@@ -120,17 +133,20 @@ def openapi(host: str) -> dict:
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     token = ""
-    host = "127.0.0.1:8791"
+    public_url = "http://127.0.0.1:8791"
 
     # -- helpers ------------------------------------------------------
     def log_message(self, fmt: str, *args) -> None:  # noqa: A003 - stdlib hook
-        sys.stderr.write("http %s\n" % (fmt % args))
+        # Escaped: a request line must not write control characters to a terminal.
+        sys.stderr.write("http %s\n" % (fmt % args).encode("unicode_escape").decode("ascii"))
 
     def send_json(self, payload: dict, status: int = 200) -> None:  # envelope writer
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        if self.close_connection:
+            self.send_header("Connection", "close")
         self.end_headers()
         self.wfile.write(body)
 
@@ -138,14 +154,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self.token:
             return True
         header = self.headers.get("Authorization", "")
-        return header == f"Bearer {self.token}"
+        return hmac.compare_digest(header.encode("utf-8"), f"Bearer {self.token}".encode("utf-8"))
+
+    def refuse(self, status: int, code: str, message: str) -> None:
+        """Answer without reading the body, and drop the connection with it."""
+        self.close_connection = True
+        self.send_json({"ok": False, "error": {"code": code, "message": message}}, status)
 
     # -- routes -------------------------------------------------------
     def do_GET(self) -> None:  # noqa: N802 - stdlib hook
         route = urlparse(self.path)
         path = route.path.rstrip("/") or "/"
         if path == "/openapi.json":
-            self.send_json(openapi(self.host))
+            self.send_json(openapi(self.public_url))
             return
         if path == "/health":
             self.send_json(
@@ -153,9 +174,8 @@ class Handler(BaseHTTPRequestHandler):
                     "ok": True,
                     "server": SERVER_NAME,
                     "tools": len(tools()),
-                    "engine": str(BRIDGE_MODULE.resolve_engine_dir(None))
-                    if _engine_ok()
-                    else None,
+                    # No path: this route answers without a token.
+                    "engine_ready": _engine_ok(),
                 }
             )
             return
@@ -166,49 +186,69 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802 - stdlib hook
         if not self.authorised():
-            self.send_json({"ok": False, "error": {"code": "UNAUTHORISED", "message": "Bearer token required."}}, 401)
+            self.refuse(401, "UNAUTHORISED", "Bearer token required.")
             return
 
         route = urlparse(self.path)
         path = route.path.rstrip("/")
         if not path.startswith("/tools/"):
-            self.send_json({"ok": False, "error": {"code": "NOT_FOUND", "message": path}}, 404)
+            self.refuse(404, "NOT_FOUND", path)
             return
 
         name = path[len("/tools/"):]
         tool = tools().get(name)
         if tool is None:
-            self.send_json(
-                {"ok": False, "error": {"code": "UNKNOWN_TOOL", "message": f"No tool '{name}'."}},
-                404,
-            )
+            self.refuse(404, "UNKNOWN_TOOL", f"No tool '{name}'.")
             return
 
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0 or self.headers.get("Transfer-Encoding"):
+            self.refuse(411, "LENGTH_REQUIRED", "Send the body with a valid Content-Length.")
+            return
+        if length > MAX_BODY_BYTES:
+            self.refuse(413, "BODY_TOO_LARGE", f"The body may have at most {MAX_BODY_BYTES} bytes.")
+            return
         raw = self.rfile.read(length) if length else b"{}"
         try:
             arguments = json.loads(raw or b"{}")
-        except json.JSONDecodeError as exc:
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             self.send_json({"ok": False, "error": {"code": "BAD_JSON", "message": str(exc)}}, 400)
             return
         if not isinstance(arguments, dict):
             self.send_json({"ok": False, "error": {"code": "BAD_BODY", "message": "Body must be a JSON object."}}, 400)
             return
 
-        overrides = {}
+        overrides: dict = {}
         override_header = self.headers.get("X-Deal-Hunter-Overrides", "")
         if override_header:
             try:
-                overrides = json.loads(override_header)
+                parsed = json.loads(override_header)
             except json.JSONDecodeError:
+                parsed = None
+            if isinstance(parsed, dict):
+                overrides = parsed
+            else:
                 self.send_json(
-                    {"ok": False, "error": {"code": "BAD_OVERRIDES", "message": "X-Deal-Hunter-Overrides must be JSON."}},
+                    {"ok": False, "error": {"code": "BAD_OVERRIDES", "message": "X-Deal-Hunter-Overrides must be a JSON object."}},
                     400,
                 )
                 return
+        # Search arguments share names with the overrides, so both are checked.
+        blocked = sorted(SERVER_ONLY_OVERRIDES & (set(overrides) | set(arguments)))
+        if blocked:
+            self.send_json(
+                {"ok": False, "error": {"code": "NOT_ALLOWED",
+                                        "message": f"Not accepted over HTTP: {', '.join(blocked)}."}},
+                403,
+            )
+            return
 
         try:
-            data = BRIDGE_MODULE.run(tool["bridge"], arguments, None, overrides)
+            with RUN_LOCK, contextlib.redirect_stdout(sys.stderr):
+                data = BRIDGE_MODULE.run(tool["bridge"], arguments, None, overrides)
             self.send_json({"ok": True, "tool": name, "data": data})
         except BRIDGE_MODULE.BridgeError as exc:
             self.send_json({"ok": False, "tool": name, "error": {"code": exc.code, "message": exc.message}}, 400)
@@ -240,6 +280,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8791)
     parser.add_argument("--token", default=os.environ.get("DEAL_HUNTER_TOKEN", ""),
                         help="Bearer token required on /tools/* (default: DEAL_HUNTER_TOKEN).")
+    parser.add_argument("--public-url", default=os.environ.get("DEAL_HUNTER_PUBLIC_URL", ""),
+                        help="Address callers use, written into /openapi.json "
+                             "(for a tunnel: https://<your-host>).")
     options = parser.parse_args(argv)
 
     token = (options.token or "").strip()
@@ -260,10 +303,11 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
 
     Handler.token = token
-    Handler.host = f"{options.host}:{options.port}"
+    local_url = f"http://{options.host}:{options.port}"
+    Handler.public_url = (options.public_url or local_url).rstrip("/")
     server = ThreadingHTTPServer((options.host, options.port), Handler)
-    print(f"Deal Hunter HTTP on http://{Handler.host}", file=sys.stderr)
-    print(f"  OpenAPI: http://{Handler.host}/openapi.json", file=sys.stderr)
+    print(f"Deal Hunter HTTP on {local_url}", file=sys.stderr)
+    print(f"  OpenAPI: {local_url}/openapi.json", file=sys.stderr)
     print(f"  Tools:   {len(tools())}", file=sys.stderr)
     if not loopback:
         print("  Bound to a non-loopback address: every /tools call needs the token.",

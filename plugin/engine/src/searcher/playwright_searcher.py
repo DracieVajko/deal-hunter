@@ -37,7 +37,10 @@ from src.searcher.sessions import apply_session
 from src.searcher.site_profiles import SiteProfile, load_profiles
 from src.searcher.site_registry import SITES, by_id
 from src.searcher.site_selection import SiteCandidate, SitePlan, SiteSelector
-from src.storage.manager import StorageManager
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
 

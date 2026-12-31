@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import statistics
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, TYPE_CHECKING
 
-from src.storage.price_history_repository import PriceHistoryRepository
+if TYPE_CHECKING:
+    from src.storage.price_history_repository import PriceHistoryRepository
 
 
 def _price(row: dict) -> float:

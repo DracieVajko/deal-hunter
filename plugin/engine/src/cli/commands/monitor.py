@@ -8,7 +8,7 @@ import typer
 import yaml
 
 from src.browser.manager import BrowserManager
-from src.config import load_config
+from src.cli.config_bridge import _load_config
 from src.intelligence.change_detector import ChangeDetector
 from src.intelligence.price_tracker import PriceTracker
 from src.llm.client import LLMClient
@@ -55,7 +55,7 @@ async def _monitor_async(
 ):
     await asyncio.to_thread(Path(output_dir).mkdir, parents=True, exist_ok=True)
 
-    config = load_config()
+    config = _load_config()
 
     # Notification manager from shared config-aware builder
     from src.cli.search_service import build_notification_manager

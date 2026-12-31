@@ -54,6 +54,10 @@ def save_cookies(site_id: str, cookies: list[dict]) -> Path:
     path = session_path(site_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cookies, indent=2), encoding="utf-8")
+    try:
+        path.chmod(0o600)
+    except OSError as exc:
+        logger.debug("Could not restrict session file permissions for %s: %s", site_id, exc)
     return path
 
 

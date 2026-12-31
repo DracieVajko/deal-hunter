@@ -6,35 +6,6 @@ import typer
 
 from src.cli.commands.monitor import monitor as monitor_fn
 from src.cli.commands.watch import watch as watch_fn
-from src.cli.config_bridge import _load_config
-from src.scheduler.tasks import install_schedule, uninstall_schedule
-
-
-def schedule_install():
-    """Install automated scheduled tasks (Windows Task Scheduler / cron).
-
-    Deprecated: use ``python -m src.cli schedule install`` instead.
-    """
-    typer.echo(
-        "DEPRECATED: `schedule-install` is legacy. Use `python -m src.cli schedule install`.",
-        err=True,
-    )
-    config = _load_config()
-    install_schedule(config)
-    typer.echo("Scheduled tasks installed.")
-
-
-def schedule_uninstall():
-    """Remove automated scheduled tasks.
-
-    Deprecated: use ``python -m src.cli schedule uninstall`` instead.
-    """
-    typer.echo(
-        "DEPRECATED: `schedule-uninstall` is legacy. Use `python -m src.cli schedule uninstall`.",
-        err=True,
-    )
-    uninstall_schedule()
-    typer.echo("Scheduled tasks removed.")
 
 
 def monitor(

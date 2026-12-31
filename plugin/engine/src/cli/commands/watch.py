@@ -7,7 +7,7 @@ from pathlib import Path
 import typer
 from playwright.async_api import async_playwright
 
-from src.config import load_config
+from src.cli.config_bridge import _load_config
 from src.storage.manager import StorageManager
 
 logger = logging.getLogger(__name__)
@@ -105,7 +105,7 @@ async def _fetch_product(page, url: str) -> dict:
 
 async def _watch_async(urls: list[str], output_dir: str, find_alternatives: bool):
     await asyncio.to_thread(Path(output_dir).mkdir, parents=True, exist_ok=True)
-    config = load_config()
+    config = _load_config()
     storage = StorageManager(config.storage.db_path)
 
     typer.echo(f"Watching {len(urls)} URL(s)...")

@@ -45,8 +45,6 @@ for _command in (
     status.config_check,
     status.llm_check,
     status.doctor,
-    admin.schedule_install,
-    admin.schedule_uninstall,
     admin.monitor,
     admin.watch,
     admin.cache,

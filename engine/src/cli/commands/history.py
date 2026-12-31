@@ -5,7 +5,7 @@ from pathlib import Path
 
 import typer
 
-from src.config import load_config
+from src.cli.config_bridge import _load_config
 from src.diagnostics.selector_health import SelectorHealthTracker, run_health_check
 from src.history.trends import TrendsAnalyzer
 from src.history.watchlist import WatchlistManager, WatchlistStorageError
@@ -33,7 +33,7 @@ def history(
     format: str = typer.Option("table", "--format", "-f", help="Output format: table, json, csv"),
 ):
     """Show price history for a specific product URL."""
-    config = load_config()
+    config = _load_config()
     storage = StorageManager(config.storage.db_path)
     tracker = PriceTracker(storage)
     
@@ -74,7 +74,7 @@ def trends(
         raise typer.Exit(1)
     import json
 
-    config = load_config()
+    config = _load_config()
     storage = StorageManager(config.storage.db_path)
     analyzer = TrendsAnalyzer(storage)
 
@@ -112,7 +112,7 @@ watchlist_app = typer.Typer(help="Manage watchlist and price alerts")
 def _watchlist_manager() -> WatchlistManager:
     from src.storage.manager import StorageManager as SM
 
-    config = load_config()
+    config = _load_config()
     return WatchlistManager(SM(config.storage.db_path), NotificationManager())
 
 
@@ -189,7 +189,7 @@ def watchlist_check():
     from src.storage.manager import StorageManager as SM
 
     async def run() -> None:
-        config = load_config()
+        config = _load_config()
         db_storage = SM(config.storage.db_path)
         wl_manager = WatchlistManager(db_storage, NotificationManager())
         browser = BrowserManager(config)
@@ -208,7 +208,7 @@ def watchlist_trends(
     days: int = typer.Option(30, "--days", "-d", help="Days for trend analysis"),
 ):
     """Show price trends for a watchlist category."""
-    storage = StorageManager(load_config().storage.db_path)
+    storage = StorageManager(_load_config().storage.db_path)
     analyzer = TrendsAnalyzer(storage)
     result = analyzer.analyze_category(category, days)
 
@@ -234,7 +234,7 @@ def health(
     live: bool = typer.Option(False, "--live", "-l", help="Run live health check (requires browser)"),
 ):
     """Show selector health report."""
-    config = load_config()
+    config = _load_config()
     
     if live:
         async def run_live():

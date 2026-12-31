@@ -39,16 +39,15 @@ from pathlib import Path
 import typer
 import yaml
 
+from src.cli.config_bridge import _load_config
 from src.scheduler import file_jobs
-
-from src.config import load_config
 from src.scheduler.plan import compute_next_run
-from src.scheduler.tasks import install_schedule, uninstall_schedule
 from src.scheduler.queue import RunQueue
 from src.scheduler.service import SchedulerService
+from src.scheduler.tasks import install_schedule, uninstall_schedule
 from src.storage.manager import StorageManager
-from src.utils.time import local_timezone
 from src.utils.fileio import write_text_atomic
+from src.utils.time import local_timezone
 
 schedule_app = typer.Typer(
     help="Plánované vyhľadávanie (systemový monitor / price watchdog)."
@@ -57,7 +56,7 @@ schedule_app = typer.Typer(
 
 def _storage(db_path: str | None) -> StorageManager:
     if db_path is None:
-        db_path = load_config().storage.db_path
+        db_path = _load_config().storage.db_path
     return StorageManager(db_path)
 
 
@@ -339,7 +338,7 @@ def schedule_service(
         from src.llm.client import LLMClient
         from src.searcher.playwright_searcher import PlaywrightSearcher
 
-        config = load_config()
+        config = _load_config()
         from src.searcher.deal_strategy import SearcherDealStrategy
 
         llm = LLMClient(
@@ -378,7 +377,7 @@ def schedule_service(
     preload_llm = None
     try:
         from src.llm.client import LLMClient
-        preload_llm = LLMClient(load_config())
+        preload_llm = LLMClient(_load_config())
         asyncio.run(preload_llm.preload_models())
     except Exception as exc:  # noqa: BLE001
         typer.echo(f"Preload skipped: {exc}")
@@ -435,7 +434,7 @@ def schedule_uninstall_startup():
 @schedule_app.command("install")
 def schedule_install():
     """Inštalovať geplánované hľadania pre všetky povinné úlohy v config.schedule.tasks."""
-    config = load_config()
+    config = _load_config()
     install_schedule(config)
     typer.echo("Plánované úlohy inštalované.")
 

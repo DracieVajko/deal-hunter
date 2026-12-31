@@ -46,11 +46,11 @@ class RunChangeReport:
 
     def has_significant_changes(self, threshold_pct: float = 10.0) -> bool:
         """Check if there are significant changes worth alerting."""
-        return (
-            len(self.price_changes) > 0 or
-            len(self.new_deals) > 0 or
-            len(self.removed_deals) > 0
+        significant_price = any(
+            abs(float(change.get("change_pct", 0) or 0)) >= threshold_pct
+            for change in self.price_changes
         )
+        return bool(significant_price or self.new_deals or self.removed_deals)
 
     def to_markdown(self) -> str:
         """Generate markdown report."""

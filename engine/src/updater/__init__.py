@@ -88,7 +88,7 @@ def _git(repo_dir: Path, *args: str, check: bool = False, timeout: int = 120) ->
 def current_commit(repo_dir: str | Path | None = None, branch: str = DEFAULT_BRANCH) -> str:
     root = get_repo_root(repo_dir)
     try:
-        cp = _git(root, "rev-parse", "HEAD")
+        cp = _git(root, "rev-parse", branch or "HEAD")
         return (cp.stdout or "").strip()
     except Exception as exc:  # pragma: no cover - defensive
         logger.debug("current_commit failed: %s", exc)

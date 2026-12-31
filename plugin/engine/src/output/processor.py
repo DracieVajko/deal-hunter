@@ -39,22 +39,18 @@ def _report_folder_name(slug: str | None) -> str:
 
 def _prune_old_runs(report_dir, keep_runs: int) -> None:
     """Keep only the newest keep_runs runs in report_dir."""
-    try:
-        stems: dict[str, list] = {}
-        for path in report_dir.glob("results_*"):
-            match = re.match(r"^(results_\d{8}_\d{6})", path.name)
-            if not match:
-                continue
-            stems.setdefault(match.group(1), []).append(path)
-        ordered = sorted(stems.keys(), reverse=True)
-        for old_stem in ordered[keep_runs:]:
-            for path in stems[old_stem]:
-                try:
-                    path.unlink()
-                except OSError:
-                    pass
-    except Exception:
-        pass
+    stems: dict[str, list] = {}
+    for path in report_dir.glob("results_*"):
+        match = re.match(r"^(results_\d{8}_\d{6})", path.name)
+        if not match:
+            continue
+        stems.setdefault(match.group(1), []).append(path)
+    for old_stem in sorted(stems.keys(), reverse=True)[keep_runs:]:
+        for path in stems[old_stem]:
+            try:
+                path.unlink()
+            except OSError as exc:
+                logger.warning("Could not prune old report %s: %s", path, exc)
 
 
 @dataclass

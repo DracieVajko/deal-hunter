@@ -2,14 +2,16 @@ import pathlib
 import subprocess
 import sys
 
+ENGINE_ROOT = pathlib.Path(__file__).resolve().parents[1]
+
 
 def test_config_does_not_import_searcher():
-    src = pathlib.Path("src/config/__init__.py").read_text(encoding="utf-8")
+    src = (ENGINE_ROOT / "src/config/__init__.py").read_text(encoding="utf-8")
     assert "src.searcher" not in src and "searcher.currency" not in src
 
 
 def test_llm_client_does_not_import_deal():
-    src = pathlib.Path("src/llm/client.py").read_text(encoding="utf-8")
+    src = (ENGINE_ROOT / "src/llm/client.py").read_text(encoding="utf-8")
     assert "from src.searcher.adapters.base import Deal" not in src
     assert "import Deal" not in src
 
@@ -23,7 +25,7 @@ def test_core_packages_do_not_import_playwright():
     )
     result = subprocess.run(  # noqa: S603 - fixed interpreter and literal code
         [sys.executable, "-c", code],
-        cwd=pathlib.Path(__file__).resolve().parents[1],
+        cwd=ENGINE_ROOT,
         capture_output=True,
         text=True,
         check=False,

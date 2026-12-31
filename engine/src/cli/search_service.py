@@ -60,8 +60,6 @@ def build_notification_manager(config: AppConfig) -> NotificationManager:
     from src.notifications.channels.email import EmailChannel
     from src.notifications.channels.system import SystemChannel
     from src.notifications.channels.webhook import WebhookChannel
-    from src.notifications.manager import NotificationManager
-
     nm = NotificationManager(
         cooldown_seconds=config.notifications.default_cooldown_seconds
     )
@@ -261,21 +259,10 @@ async def run_pipeline(
 
     # Save results
     target_dir = output_dir or ctx.config.output.directory
+    save_kwargs = {"prompt": prompt, "site_plan": site_plan}
     if alerts:
-        saved = await ctx.processor.save_results(
-            deals,
-            target_dir,
-            prompt=prompt,
-            site_plan=site_plan,
-            price_alerts=alerts,
-        )
-    else:
-        saved = await ctx.processor.save_results(
-            deals,
-            target_dir,
-            prompt=prompt,
-            site_plan=site_plan,
-        )
+        save_kwargs["price_alerts"] = alerts
+    saved = await ctx.processor.save_results(deals, target_dir, **save_kwargs)
     if hasattr(saved, "json_path"):
         json_path, md_path = saved.json_path, saved.md_path
         reported_deals = [analysis.deal for analysis in saved.relevant]

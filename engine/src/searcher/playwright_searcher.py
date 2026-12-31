@@ -9,8 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any, cast
 
-from playwright.async_api import Browser, BrowserContext, Page, Error as PlaywrightError
+from playwright.async_api import Browser, BrowserContext, Page
+from playwright.async_api import Error as PlaywrightError
 
+from src.browser.manager import BrowserManager
 from src.config.models import AppConfig, Category, Condition, WebsiteConfig
 from src.diagnostics.selector_health import SelectorHealthTracker
 from src.llm.client import LLMClient
@@ -34,7 +36,6 @@ from src.searcher.search_cache import SearchCache
 from src.searcher.sessions import apply_session
 from src.searcher.site_profiles import SiteProfile, load_profiles
 from src.searcher.site_registry import SITES, by_id
-from src.browser.manager import BrowserManager
 from src.searcher.site_selection import SiteCandidate, SitePlan, SiteSelector
 from src.storage.manager import StorageManager
 
@@ -636,25 +637,31 @@ class PlaywrightSearcher:
         # only half as many at a time as healthy ones.
         degraded_semaphore = asyncio.Semaphore(max(1, base // 2))
 
-        def _deals_of(result: SiteSearchResult | list[Deal], site_name: str) -> list[Deal]:
+        def _deals_of(result: SiteSearchResult | list[Deal]) -> list[Deal]:
             if isinstance(result, SiteSearchResult):
                 return result.deals
             return result
 
+        async def _capture_site_result(
+            site: WebsiteConfig, coro,
+        ) -> list[Deal]:
+            try:
+                return _deals_of(await coro)
+            except Exception as exc:
+                logger.warning(
+                    "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
+                )
+                logger.debug("[%s] Search error details", site.name, exc_info=True)
+                self._skipped_sites.append(
+                    {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
+                )
+                return []
+
         async def run_site(site: WebsiteConfig, semaphore: asyncio.Semaphore) -> list[Deal]:
             async with semaphore:
-                try:
-                    result = await self._search_one_site(site, query, category, filters)
-                except Exception as exc:
-                    logger.warning(
-                        "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
-                    )
-                    logger.debug("[%s] Search error details", site.name, exc_info=True)
-                    self._skipped_sites.append(
-                        {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
-                    )
-                    return []
-                return _deals_of(result, site.name)
+                return await _capture_site_result(
+                    site, self._search_one_site(site, query, category, filters)
+                )
 
         # Adaptive concurrency: unhealthy sites run serially outside the pool so
         # a flaky site cannot starve healthy ones. Degraded sites share a
@@ -679,18 +686,9 @@ class PlaywrightSearcher:
         for site in unhealthy_sites:
             # Unhealthy sites run outside the shared pool so they cannot starve
             # healthy ones; they are already serialized by the loop above.
-            try:
-                result = await self._search_one_site(site, query, category, filters)
-                result_by_site[site.name] = _deals_of(result, site.name)
-            except Exception as exc:
-                logger.warning(
-                    "[%s] Search failed: %s: %s", site.name, type(exc).__name__, exc
-                )
-                logger.debug("[%s] Search error details", site.name, exc_info=True)
-                self._skipped_sites.append(
-                    {"name": site.name, "reason": f"search failed: {type(exc).__name__}: {exc}"}
-                )
-                result_by_site[site.name] = []
+            result_by_site[site.name] = await _capture_site_result(
+                site, self._search_one_site(site, query, category, filters)
+            )
         results = [result_by_site[s.name] for s in sites]
         all_deals: list[Deal] = []
         seen: set[str] = set(seen_urls)
@@ -753,11 +751,15 @@ class PlaywrightSearcher:
                         logger.error(
                             "[%s] Search failed on fresh browser: %s", site.name, exc2,
                         )
+                        return self._record_skip(
+                            site.name,
+                            SiteSearchResult([], reason=f"browser crashed: {exc2}"),
+                        )
                 return self._record_skip(
                     site.name,
                     SiteSearchResult([], reason=f"browser crashed: {exc}"),
                 )
-        return SiteSearchResult([], reason="unknown search failure")
+        raise RuntimeError("unreachable: retry loop always returns")
 
     async def _reset_browser(self) -> bool:
         """Close and recreate the browser manager after a persistent crash."""
@@ -880,7 +882,7 @@ class PlaywrightSearcher:
             # Anti-bot check after first page load
             block_reason = await detect_block(page)
             if block_reason:
-                recovered = await retry_with_backoff(page, lambda: None, max_attempts=2)
+                recovered = await retry_with_backoff(page, max_attempts=2)
                 if not recovered:
                     logger.warning(f"[{site.name}] Blocked: {block_reason}")
                     reason = block_reason

@@ -20,23 +20,6 @@ def _effective_price(deal) -> float:
 
 
 @dataclass
-class PriceHistoryEntry:
-    id: int
-    deal_id: int
-    url: str
-    price_eur: float
-    original_price_eur: float | None
-    original_currency: str
-    condition: str
-    availability: str
-    seller_name: str
-    seller_rating: float
-    shipping_cost_eur: float
-    run_id: str
-    timestamp: str
-
-
-@dataclass
 class PriceDropAlert:
     url: str
     title: str

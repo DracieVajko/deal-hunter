@@ -366,8 +366,6 @@ class LLMClient:
     @staticmethod
     def _extract_filters_regex(prompt: str) -> dict | None:
         """Deterministic filter extraction for common patterns."""
-        import re
-
         text = prompt.lower()
         result: dict = {}
 

@@ -4,10 +4,9 @@ import logging
 from typing import ClassVar
 from urllib.parse import quote_plus
 
-from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page
 
-from .base import BaseAdapter, Deal
+from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -60,84 +59,81 @@ class AmazonAdapter(BaseAdapter):
             return "amazon captcha"
         return None
 
+    @safe_extract
     async def extract_deal(self, page: Page, element) -> Deal | None:
-        try:
-            title_el = (
-                await element.query_selector("h2 a span")
-                or await element.query_selector("h2 span")
-            )
-            price_el = await element.query_selector(".a-price .a-offscreen")
-            link_el = (
-                await element.query_selector('a[href*="/dp/"]')
-                or await element.query_selector("h2 a")
-                or await element.query_selector("a.a-link-normal")
-            )
-            if not title_el or not link_el:
-                return None
+        title_el = (
+            await element.query_selector("h2 a span")
+            or await element.query_selector("h2 span")
+        )
+        price_el = await element.query_selector(".a-price .a-offscreen")
+        link_el = (
+            await element.query_selector('a[href*="/dp/"]')
+            or await element.query_selector("h2 a")
+            or await element.query_selector("a.a-link-normal")
+        )
+        if not title_el or not link_el:
+            return None
 
-            title = " ".join((await title_el.inner_text()).split())
-            price_text = ""
-            if price_el is not None:
-                price_text = await price_el.inner_text()
-            if not price_text:
-                whole = await element.query_selector(".a-price-whole")
-                fraction = await element.query_selector(".a-price-fraction")
-                if whole is not None:
-                    whole_text = (await whole.inner_text()).strip()
-                    fraction_text = (
-                        (await fraction.inner_text()).strip() if fraction else ""
-                    )
-                    price_text = (
-                        f"{whole_text},{fraction_text}"
-                        if fraction_text
-                        else whole_text
-                    )
-            if not price_text:
-                return None
+        title = " ".join((await title_el.inner_text()).split())
+        price_text = ""
+        if price_el is not None:
+            price_text = await price_el.inner_text()
+        if not price_text:
+            whole = await element.query_selector(".a-price-whole")
+            fraction = await element.query_selector(".a-price-fraction")
+            if whole is not None:
+                whole_text = (await whole.inner_text()).strip()
+                fraction_text = (
+                    (await fraction.inner_text()).strip() if fraction else ""
+                )
+                price_text = (
+                    f"{whole_text},{fraction_text}"
+                    if fraction_text
+                    else whole_text
+                )
+        if not price_text:
+            return None
 
-            url = await link_el.get_attribute("href")
-            if not title or not url:
-                return None
-            if "/sspa/click" in url:
-                return None
-            if url.startswith("/"):
-                url = f"{self.base_url}{url}"
-            if not url.startswith("http"):
-                return None
+        url = await link_el.get_attribute("href")
+        if not title or not url:
+            return None
+        if "/sspa/click" in url:
+            return None
+        if url.startswith("/"):
+            url = f"{self.base_url}{url}"
+        if not url.startswith("http"):
+            return None
 
-            parsed = self.parse_price_with_currency(price_text)
-            if parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
+        parsed = self.parse_price_with_currency(price_text)
+        if parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
 
-            full_text = " ".join((await element.inner_text()).split())
-            condition = self._detect_condition(f"{title} {full_text}")
+        full_text = " ".join((await element.inner_text()).split())
+        condition = self._detect_condition(f"{title} {full_text}")
 
-            return Deal(
-                url=url.split("?")[0],
-                title=title,
-                price_eur=price_eur,
-                condition=condition,
-                category="general",
-                site_name=self.name,
-                metadata={
-                    "source": "amazon",
-                    "original_price": original_price,
-                    "original_currency": original_currency,
-                    "card_text": full_text[:2000],
-                },
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition=condition,
+            category="general",
+            site_name=self.name,
+            metadata={
+                "source": "amazon",
+                "original_price": original_price,
+                "original_currency": original_currency,
+                "card_text": full_text[:2000],
+            },
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=self.build_price_quote_from_card(
+                price_eur,
                 original_price=original_price,
                 original_currency=original_currency,
-                price_quote=self.build_price_quote_from_card(
-                    price_eur,
-                    original_price=original_price,
-                    original_currency=original_currency,
-                    card_text=full_text,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as exc:
-            logger.debug("[%s] extract error: %s", self.name, exc)
-            return None
+                card_text=full_text,
+            ),
+        )
 
     @staticmethod
     def _detect_condition(text: str) -> str:

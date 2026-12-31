@@ -25,8 +25,6 @@ class AlertRuleStoreMixin(_Host):
         cooldown_minutes: int = 60,
     ) -> None:
         """Upsert a price alert rule for *url*."""
-        import json
-
         self.db.table("alert_rules").insert(
             {
                 "url": url,
@@ -45,8 +43,6 @@ class AlertRuleStoreMixin(_Host):
 
     def get_price_alert_rule(self, url: str) -> dict | None:
         """Return a single alert rule by URL, or None."""
-        import json
-
         rows = list(
             self.db["alert_rules"].rows_where("url = ?", [url])
         )
@@ -67,8 +63,6 @@ class AlertRuleStoreMixin(_Host):
 
     def list_price_alert_rules(self, active_only: bool = False) -> list[dict]:
         """List all alert rules, optionally only active ones."""
-        import json
-
         if active_only:
             rows = list(
                 self.db["alert_rules"].rows_where("is_active = 1")

@@ -334,8 +334,6 @@ async def run_search(
         config.search.user_country = options.country.upper()
     if options.max_sites is not None:
         config.search.max_sites = options.max_sites
-    if options.winners:
-        config.search.winners_count = options.winners
     if options.max_pages is not None:
         config.search.pages_per_site = options.max_pages
     if options.headless is not None:

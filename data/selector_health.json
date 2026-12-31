@@ -6,10 +6,10 @@
     "total_searches": 1,
     "successful_searches": 0,
     "failed_searches": 1,
-    "last_search": "2026-12-20T21:28:36.581579",
+    "last_search": "2026-12-31T10:48:30.998084",
     "consecutive_failures": 1,
     "avg_deals_per_search": 0.0,
-    "avg_latency_ms": 6012.696599999799
+    "avg_latency_ms": 6023.19919999718
   },
   "shop1": {
     "site_name": "shop1",
@@ -18,10 +18,10 @@
     "total_searches": 1,
     "successful_searches": 0,
     "failed_searches": 1,
-    "last_search": "2026-12-20T21:28:36.581579",
+    "last_search": "2026-12-31T10:48:30.999588",
     "consecutive_failures": 1,
     "avg_deals_per_search": 0.0,
-    "avg_latency_ms": 6016.4934000004
+    "avg_latency_ms": 6032.70170000178
   },
   "alza_cz": {
     "site_name": "alza_cz",
@@ -30,10 +30,10 @@
     "total_searches": 3,
     "successful_searches": 0,
     "failed_searches": 3,
-    "last_search": "2026-12-20T21:29:01.171271",
+    "last_search": "2026-12-31T10:48:56.045159",
     "consecutive_failures": 3,
     "avg_deals_per_search": 0.0,
-    "avg_latency_ms": 4013.088100000156
+    "avg_latency_ms": 4017.0572666659914
   },
   "amazon_de": {
     "site_name": "amazon_de",
@@ -42,10 +42,10 @@
     "total_searches": 1,
     "successful_searches": 0,
     "failed_searches": 1,
-    "last_search": "2026-12-20T21:28:49.029496",
+    "last_search": "2026-12-31T10:48:43.807323",
     "consecutive_failures": 1,
     "avg_deals_per_search": 0.0,
-    "avg_latency_ms": 6026.94750000046
+    "avg_latency_ms": 6015.543200002867
   },
   "ebay": {
     "site_name": "ebay",
@@ -54,9 +54,9 @@
     "total_searches": 1,
     "successful_searches": 0,
     "failed_searches": 1,
-    "last_search": "2026-12-20T21:29:01.210307",
+    "last_search": "2026-12-31T10:48:56.122450",
     "consecutive_failures": 1,
     "avg_deals_per_search": 0.0,
-    "avg_latency_ms": 0.32809999993332895
+    "avg_latency_ms": 0.8170000000973232
   }
 }

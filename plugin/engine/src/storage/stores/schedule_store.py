@@ -4,15 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from src.storage.records import ScheduledJobRecord
-
 from src.utils.time import utcnow_iso
 
-
-from typing import TYPE_CHECKING
-
 if TYPE_CHECKING:
+    from src.storage.records import ScheduledJobRecord
     from src.storage.stores.host import DatabaseHost as _Host
 else:
     _Host = object
@@ -21,9 +16,6 @@ else:
 class ScheduleStoreMixin(_Host):
     def save_scheduled_job(self, job: "ScheduledJobRecord") -> None:
         """Upsert a scheduled job."""
-        from src.storage.records import ScheduledJobRecord  # noqa: F401 - type hint
-        from src.utils.time import utcnow_iso
-
         self.db.table("scheduled_jobs").insert(
             {
                 "id": job.job_id,
@@ -74,8 +66,6 @@ class ScheduleStoreMixin(_Host):
 
         When *now* is None the current UTC time is used.
         """
-        from src.utils.time import utcnow_iso
-
         if now is None:
             now = utcnow_iso()
         rows = list(

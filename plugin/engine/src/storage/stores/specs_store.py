@@ -24,8 +24,6 @@ class SpecsStoreMixin(_Host):
         source_urls: list[str],
     ) -> None:
         """Upsert researched item specs into the item_specs table."""
-        import json
-
         self.db.table("item_specs").insert(
             {
                 "item_name": item_name,
@@ -41,8 +39,6 @@ class SpecsStoreMixin(_Host):
 
     def get_item_specs(self, item_name: str) -> dict | None:
         """Return cached item specs by item_name, or None if not researched."""
-        import json
-
         rows = list(
             self.db["item_specs"].rows_where("item_name = ?", [item_name])
         )

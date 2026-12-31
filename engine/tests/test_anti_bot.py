@@ -56,7 +56,7 @@ async def test_retry_with_backoff_awaits_detect_block(monkeypatch):
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        result = await retry_with_backoff(page, lambda: None, max_attempts=1)
+        result = await retry_with_backoff(page, max_attempts=1)
         runtime_warnings = [
             w for w in caught if issubclass(w.category, RuntimeWarning)
         ]

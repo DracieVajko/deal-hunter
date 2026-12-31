@@ -7,21 +7,12 @@ rather than failing the entire search.
 
 from __future__ import annotations
 
+import asyncio
 import logging
-import random
-from collections.abc import Callable
 
-from playwright.async_api import BrowserContext, Page
+from playwright.async_api import Page
 
 logger = logging.getLogger(__name__)
-
-# User agents rotated per site to avoid fingerprinting.
-USER_AGENTS = [
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:121.0) Gecko/20100101 Firefox/121.0",
-]
 
 # Markers that indicate an interstitial rather than real search results.
 # This is the single merged list used by both adapters and the Playwright
@@ -42,29 +33,6 @@ BLOCK_MARKERS = [
     ("verify you are human", "human verification"),
     ("access denied", "access denied"),
 ]
-
-
-async def stealth_context(browser) -> BrowserContext:
-    """Create a Playwright browser context with anti-detection settings.
-
-    - Random user-agent
-    - Realistic viewport
-    - No webdriver flag
-    - Extra HTTP headers
-    """
-    context = await browser.new_context(
-        user_agent=random.choice(USER_AGENTS),
-        viewport={"width": 1366, "height": 768},
-        locale="sk-SK",
-        timezone_id="Europe/Bratislava",
-    )
-    # Remove webdriver fingerprint
-    await context.add_init_script("""
-        Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
-        Object.defineProperty(navigator, 'languages', {get: () => ['sk-SK', 'sk', 'en']});
-        Object.defineProperty(navigator, 'platform', {get: () => 'Win32'});
-    """)
-    return context
 
 
 async def detect_block(page: Page) -> str | None:
@@ -111,7 +79,6 @@ async def detect_block(page: Page) -> str | None:
 
 async def retry_with_backoff(
     page: Page,
-    action: Callable,
     max_attempts: int = 3,
     base_delay: float = 2.0,
 ) -> bool:
@@ -120,8 +87,6 @@ async def retry_with_backoff(
     Returns True if the action succeeded (no block detected), False if
     blocked after all attempts.
     """
-    import asyncio
-
     for attempt in range(max_attempts):
         block_reason = await detect_block(page)
         if not block_reason:

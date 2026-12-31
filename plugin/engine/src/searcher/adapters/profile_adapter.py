@@ -13,7 +13,7 @@ from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 from src.text.normalize import fold
 
-from .base import BaseAdapter, Deal
+from .base import BaseAdapter, Deal, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -82,80 +82,77 @@ class ProfileAdapter(BaseAdapter):
         except (PlaywrightError, AttributeError, TypeError):
             return ""
 
+    @safe_extract
     async def extract_deal(self, page: Page, element) -> Deal | None:
         if self.profile is None:
             return None
         extraction = self.profile.extraction
-        try:
-            full_text = " ".join((await element.inner_text()).split())
-            title = await self._text(element, extraction.title_selector)
-            if not title:
-                title = full_text[:200]
+        full_text = " ".join((await element.inner_text()).split())
+        title = await self._text(element, extraction.title_selector)
+        if not title:
+            title = full_text[:200]
 
-            price_text = await self._text(element, extraction.price_selector)
-            if not price_text:
-                # Fallback: extract price from full card text using regex
-                price_text = full_text
-            parsed = self.parse_price_with_currency(price_text)
-            if not title or parsed is None:
-                return None
-            price_eur, original_price, original_currency = parsed
+        price_text = await self._text(element, extraction.price_selector)
+        if not price_text:
+            # Fallback: extract price from full card text using regex
+            price_text = full_text
+        parsed = self.parse_price_with_currency(price_text)
+        if not title or parsed is None:
+            return None
+        price_eur, original_price, original_currency = parsed
 
-            link_el = None
-            if extraction.link_selector:
-                link_el = await element.query_selector(extraction.link_selector)
-            if link_el is None:
-                link_el = await element.query_selector("a[href]")
-            url = await link_el.get_attribute("href") if link_el else None
-            if not url:
-                url = await element.get_attribute("href")
-            if not url:
-                return None
-            url = urljoin(f"{self.base_url}/", url)
+        link_el = None
+        if extraction.link_selector:
+            link_el = await element.query_selector(extraction.link_selector)
+        if link_el is None:
+            link_el = await element.query_selector("a[href]")
+        url = await link_el.get_attribute("href") if link_el else None
+        if not url:
+            url = await element.get_attribute("href")
+        if not url:
+            return None
+        url = urljoin(f"{self.base_url}/", url)
 
-            condition_text = await self._text(element, extraction.condition_selector)
-            condition = self._detect_condition(condition_text or full_text)
+        condition_text = await self._text(element, extraction.condition_selector)
+        condition = self._detect_condition(condition_text or full_text)
 
-            metadata: dict[str, object] = {
-                "source": "profile",
-                "original_price": original_price,
-                "original_currency": original_currency,
-                "card_text": full_text[:2000],
-            }
-            for key, selector in (
-                ("brand", extraction.brand_selector),
-                ("seller", extraction.seller_selector),
-                ("seller_type", extraction.seller_type_selector),
-                ("location", extraction.location_selector),
-                ("shipping", extraction.shipping_selector),
-            ):
-                value = await self._text(element, selector)
-                if value:
-                    metadata[key] = value
-            image = await self._text(element, extraction.image_selector)
-            if image:
-                metadata["image"] = image
+        metadata: dict[str, object] = {
+            "source": "profile",
+            "original_price": original_price,
+            "original_currency": original_currency,
+            "card_text": full_text[:2000],
+        }
+        for key, selector in (
+            ("brand", extraction.brand_selector),
+            ("seller", extraction.seller_selector),
+            ("seller_type", extraction.seller_type_selector),
+            ("location", extraction.location_selector),
+            ("shipping", extraction.shipping_selector),
+        ):
+            value = await self._text(element, selector)
+            if value:
+                metadata[key] = value
+        image = await self._text(element, extraction.image_selector)
+        if image:
+            metadata["image"] = image
 
-            return Deal(
-                url=url.split("?")[0],
-                title=title,
-                price_eur=price_eur,
-                condition=condition,
-                category="general",
-                site_name=self.profile.site_id,
-                metadata=metadata,
+        return Deal(
+            url=url.split("?")[0],
+            title=title,
+            price_eur=price_eur,
+            condition=condition,
+            category="general",
+            site_name=self.profile.site_id,
+            metadata=metadata,
+            original_price=original_price,
+            original_currency=original_currency,
+            price_quote=self.build_price_quote_from_card(
+                price_eur,
                 original_price=original_price,
                 original_currency=original_currency,
-                price_quote=self.build_price_quote_from_card(
-                    price_eur,
-                    original_price=original_price,
-                    original_currency=original_currency,
-                    card_text=full_text,
-                ),
-            )
-        except (PlaywrightError, ValueError, AttributeError, TypeError) as exc:
-            logger.debug("[%s] extract error: %s", self.profile.site_id, exc)
-            return None
+                card_text=full_text,
+            ),
+        )
 
     @staticmethod
     def _detect_condition(text: str) -> str:

@@ -32,7 +32,7 @@ def run_pool(label: str, cwd: Path, targets: list[str]) -> tuple[int, str]:
     completed = subprocess.run(command, cwd=cwd, capture_output=True, text=True, encoding="utf-8")
     output = (completed.stdout or "") + (completed.stderr or "")
     if completed.returncode not in (0, 1):  # 2 = mypy itself failed (usage/config)
-        return completed.returncode, output
+        return completed.returncode, f"[{label}] mypy failed to run (exit {completed.returncode}):\n{output}"
     return completed.returncode, output
 
 

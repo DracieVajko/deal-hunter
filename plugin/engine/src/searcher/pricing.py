@@ -445,7 +445,7 @@ _MAX_AMOUNT = 1_000_000.0
 _INVALID = object()
 
 
-def _valid_amount(value: Any) -> float | object | None:
+def _coerce_amount(value: Any) -> float | object | None:
     """Return a finite non-negative amount, ``None``, or ``_INVALID``."""
     if value is None:
         return None
@@ -488,7 +488,7 @@ def validate_price_classification(
         if item:
             cleaned_evidence.append(item)
 
-    numbers = {name: _valid_amount(payload.get(name)) for name in _PRICE_NUMBER_FIELDS}
+    numbers = {name: _coerce_amount(payload.get(name)) for name in _PRICE_NUMBER_FIELDS}
     if any(value is _INVALID for value in numbers.values()):
         return None
 

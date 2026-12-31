@@ -49,14 +49,14 @@ class NotificationManager:
         for channel in self.channels:
             if channel.name not in targets:
                 continue
-            if not channel._check_cooldown(alert.title):
+            if not channel.check_cooldown(alert.title):
                 logger.debug(f"Alert {alert.title} in cooldown for {channel.name}")
                 continue
             try:
                 success = await channel.send(alert)
                 if success:
                     delivered = True
-                    channel._record_sent(alert.title)
+                    channel.record_sent(alert.title)
                     logger.info(f"Alert sent via {channel.name}: {alert.title}")
                 else:
                     logger.warning(f"Failed to send alert via {channel.name}")

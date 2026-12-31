@@ -36,12 +36,22 @@ class NotificationChannel(ABC):
         """Send alert through this channel. Returns True if sent successfully."""
         pass
 
-    def _check_cooldown(self, alert_key: str) -> bool:
-        """Check if alert is in cooldown period."""
+    @property
+    def cooldown_seconds(self) -> int:
+        """Cooldown expressed in seconds, matching NotificationManager."""
+        return int(self.cooldown_minutes * 60)
+
+    def check_cooldown(self, alert_key: str) -> bool:
+        """Public cooldown gate: True when *alert_key* may be sent now."""
         if alert_key not in self._last_sent:
             return True
         elapsed = datetime.now() - self._last_sent[alert_key]
-        return elapsed >= timedelta(minutes=self.cooldown_minutes)
+        return elapsed >= timedelta(seconds=self.cooldown_seconds)
 
-    def _record_sent(self, alert_key: str):
+    def record_sent(self, alert_key: str) -> None:
+        """Record that *alert_key* was delivered now."""
         self._last_sent[alert_key] = datetime.now()
+
+    # Backwards-compatible protected aliases.
+    _check_cooldown = check_cooldown
+    _record_sent = record_sent

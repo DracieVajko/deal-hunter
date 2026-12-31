@@ -9,7 +9,7 @@ from playwright.async_api import Page
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
 
-from .base import BaseAdapter, Deal, SiteBlockedError, safe_extract
+from .base import BaseAdapter, Deal, SiteBlockedError, classify_condition, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -227,11 +227,4 @@ class EbayAdapter(BaseAdapter):
 
     @staticmethod
     def _detect_condition(text: str) -> str:
-        t = text.lower()
-        if "refurbished" in t or "generalüberholt" in t or "generaluberholt" in t:
-            return "refurbished"
-        if "open box" in t or "opened" in t:
-            return "open_box"
-        if "new" in t or "neu" in t:
-            return "new"
-        return "used"
+        return classify_condition(text, order=('refurbished', 'open_box', 'new', 'used'), default='used')

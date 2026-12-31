@@ -6,7 +6,7 @@ from urllib.parse import quote_plus
 
 from playwright.async_api import Page
 
-from .base import BaseAdapter, Deal, safe_extract
+from .base import BaseAdapter, Deal, classify_condition, safe_extract
 
 logger = logging.getLogger(__name__)
 
@@ -137,11 +137,4 @@ class AmazonAdapter(BaseAdapter):
 
     @staticmethod
     def _detect_condition(text: str) -> str:
-        lowered = text.lower()
-        if "refurbished" in lowered or "renewed" in lowered:
-            return "refurbished"
-        if "open box" in lowered or "opened" in lowered:
-            return "open_box"
-        if "used" in lowered or "gebraucht" in lowered:
-            return "used"
-        return "new"
+        return classify_condition(text, default="new")

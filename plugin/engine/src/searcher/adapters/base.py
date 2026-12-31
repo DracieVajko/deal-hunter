@@ -11,13 +11,14 @@ from src.domain.deal import Deal
 from src.searcher.currency import merge_rates, parse_price_detail
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
+from src.text.normalize import fold
 
 if TYPE_CHECKING:
     from src.searcher.pricing import PriceQuote
 
 # Re-exported for the documented adapter plugin contract:
 # adapters import ``Deal`` from here.
-__all__ = ["BaseAdapter", "Deal", "SiteBlockedError", "safe_extract"]
+__all__ = ["BaseAdapter", "Deal", "SiteBlockedError", "classify_condition", "safe_extract"]
 
 
 class SiteBlockedError(RuntimeError):
@@ -39,6 +40,32 @@ def safe_extract(method):
             return None
 
     return wrapper
+
+
+_CONDITION_MARKERS = {
+    "refurbished": ("refurbished", "renewed", "repasovan", "rekonstruovan", "generaluberholt"),
+    "open_box": ("open box", "opened", "openbox", "rozbalen"),
+    "used": ("used", "gebraucht", "pouzit", "bazar"),
+    "new": ("new", "novy", "nove", "neu"),
+}
+
+
+def classify_condition(
+    text: str,
+    *,
+    order: tuple[str, ...] = ("refurbished", "open_box", "used", "new"),
+    default: str = "unknown",
+) -> str:
+    """Classify listing condition from folded text using one marker table.
+
+    Adapters choose their own precedence (*order*) and fallback (*default*)
+    while sharing the alias vocabulary and folding policy.
+    """
+    normalized = fold(text).lower()
+    for condition in order:
+        if any(marker in normalized for marker in _CONDITION_MARKERS.get(condition, ())):
+            return condition
+    return default
 
 
 class BaseAdapter(ABC):

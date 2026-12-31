@@ -90,3 +90,56 @@ def test_build_price_quote_uses_eur_original_price_fallback():
     )
     assert isinstance(quote, PriceQuote)
     assert quote.regular_price_eur == 150.0
+
+
+@pytest.mark.asyncio
+async def test_search_cards_guards_raising_extract_deal():
+    from src.searcher.adapters.base import BaseAdapter
+
+    class BrokenAdapter(BaseAdapter):
+        name = "broken"
+        item_selector = ".item"
+
+        async def extract_deal(self, page, element):
+            raise TypeError("bad card")
+
+    class FakeElement:
+        pass
+
+    class FakePage:
+        async def goto(self, url, **kwargs):
+            return None
+
+        async def title(self):
+            return "Results"
+
+        async def content(self):
+            return "<html>results</html>"
+
+        @property
+        def url(self):
+            return "https://example.test/search"
+
+        async def wait_for_selector(self, selector, timeout=0):  # noqa: ASYNC109
+            return None
+
+        async def query_selector_all(self, selector):
+            return [FakeElement(), FakeElement()]
+
+    adapter = BrokenAdapter()
+    assert await adapter._search_cards(FakePage(), "query") == []
+
+
+def test_classify_condition_shared_markers_and_adapter_precedence():
+    from src.searcher.adapters.amazon import AmazonAdapter
+    from src.searcher.adapters.base import classify_condition
+    from src.searcher.adapters.ebay import EbayAdapter
+    from src.searcher.adapters.profile_adapter import ProfileAdapter
+
+    assert classify_condition("Repasovaný bicykel", default="unknown") == "refurbished"
+    assert classify_condition("Generalüberholt", default="unknown") == "refurbished"
+    assert AmazonAdapter._detect_condition("gebraucht") == "used"
+    assert AmazonAdapter._detect_condition("no keyword") == "new"
+    assert EbayAdapter._detect_condition("no keyword") == "used"
+    assert ProfileAdapter._detect_condition("Rozbalené balenie") == "open_box"
+    assert ProfileAdapter._detect_condition("no keyword") == "unknown"

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from src.browser.manager import BrowserManager
 from src.config import load_config
-from src.searcher.adapters import get_adapter
+from src.searcher.adapters import resolve_adapter
 from src.utils.time import utcnow, utcnow_iso
 
 
@@ -83,7 +83,10 @@ class Doctor:
         page.set_default_navigation_timeout(30000)
 
         try:
-            adapter_cls = get_adapter(site_config.adapter_class)
+            from src.searcher.site_profiles import load_profiles
+
+            profile = load_profiles().get(site_config.name)
+            adapter_cls = resolve_adapter(site_config.adapter_class, profile)
             adapter = adapter_cls()
 
             # Use adapter's search method which handles navigation and extraction

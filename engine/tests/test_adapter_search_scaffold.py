@@ -143,3 +143,16 @@ def test_classify_condition_shared_markers_and_adapter_precedence():
     assert EbayAdapter._detect_condition("no keyword") == "used"
     assert ProfileAdapter._detect_condition("Rozbalené balenie") == "open_box"
     assert ProfileAdapter._detect_condition("no keyword") == "unknown"
+
+
+def test_resolve_adapter_profile_fallback():
+    from types import SimpleNamespace
+    import pytest
+
+    from src.searcher.adapters import ProfileAdapter, resolve_adapter
+
+    assert resolve_adapter("alza") is not ProfileAdapter
+    ready = SimpleNamespace(is_runtime_ready=True)
+    assert resolve_adapter("profile", ready) is ProfileAdapter
+    with pytest.raises(ValueError, match="no adapter or validated profile"):
+        resolve_adapter("profile", SimpleNamespace(is_runtime_ready=False))

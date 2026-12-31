@@ -82,6 +82,21 @@ def _ensure_entry_points() -> None:
         load_entry_point_adapters()
 
 
+def resolve_adapter(adapter_class: str, profile=None) -> type[BaseAdapter]:
+    """Resolve an adapter class, falling back to ProfileAdapter for runtime-ready profiles.
+
+    Used by diagnostics and the searcher so profile-only sites behave consistently.
+    Raises ValueError with a uniform reason when neither exists.
+    """
+    load_entry_point_adapters()
+    try:
+        return get_adapter(adapter_class)
+    except ValueError:
+        if profile is not None and getattr(profile, "is_runtime_ready", False):
+            return ProfileAdapter
+        raise ValueError("no adapter or validated profile") from None
+
+
 __all__ = [
     "ADAPTER_REGISTRY",
     "AlzaAdapter",
@@ -98,4 +113,5 @@ __all__ = [
     "get_adapter",
     "load_entry_point_adapters",
     "register_adapter",
+    "resolve_adapter",
 ]

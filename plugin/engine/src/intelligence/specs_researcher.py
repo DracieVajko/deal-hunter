@@ -16,6 +16,7 @@ import inspect
 import logging
 import re
 from dataclasses import dataclass, field
+from typing import Any
 from datetime import UTC, datetime
 
 import requests
@@ -126,6 +127,24 @@ class ItemSpecs:
             source_urls=data.get("source_urls", []),
             researched_at=data.get("researched_at", ""),
         )
+
+
+def _run_maybe_awaitable(data: object) -> Any:
+    """Resolve *data* when chat_json returns a coroutine, even inside a running loop."""
+    import concurrent.futures
+    from typing import Any, Coroutine, cast
+
+    if not inspect.isawaitable(data):
+        return data
+    coro = cast(Coroutine[Any, Any, Any], data)
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro)
+    # A loop is already running in this thread: run the coroutine on a worker
+    # thread with its own event loop instead of failing with RuntimeError.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, coro).result()
 
 
 class ItemSpecsResearcher:
@@ -275,8 +294,7 @@ class ItemSpecsResearcher:
         )
         try:
             data = self.llm.chat_json(system, user, max_tokens=600)
-            if inspect.isawaitable(data):
-                data = asyncio.run(data)
+            data = _run_maybe_awaitable(data)
             if isinstance(data, dict):
                 specs = ItemSpecs(
                     item_name=item_name,
@@ -324,8 +342,7 @@ class ItemSpecsResearcher:
         )
         try:
             data = self.llm.chat_json(system, user, max_tokens=400)
-            if inspect.isawaitable(data):
-                data = asyncio.run(data)
+            data = _run_maybe_awaitable(data)
             if isinstance(data, dict):
                 return ReviewSummary(
                     summary=data.get("summary", ""),

@@ -10,6 +10,9 @@ pyyaml
 aiohttp
 python-dotenv>=1.2.4
 
+# XLSX export (excel extra in pyproject.toml)
+openpyxl>=3.1.5
+
 # Security floors for transitive dependencies (OSV-Scanner, 2026-12):
 # certifi bundled compromised emSign roots; idna bypassed the CVE-2024-3651 fix.
 certifi>=2026.11.20

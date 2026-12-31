@@ -973,5 +973,5 @@ class PlaywrightSearcher:
             if page:
                 try:
                     await page.close()
-                except Exception:
-                    pass
+                except PlaywrightError as exc:
+                    logger.debug("[%s] Page close failed: %s", site.name, exc)

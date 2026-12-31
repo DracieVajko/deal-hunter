@@ -208,7 +208,7 @@ class CapturingLLM:
         self.system = ""
         self.user = ""
 
-    async def _chat(self, system, user, max_tokens=100, **kwargs):
+    async def chat(self, system, user, max_tokens=100, **kwargs):
         self.system = system
         self.user = user
         return "[]"
@@ -482,7 +482,7 @@ class ReorderingLLM:
     async def _filename_slug_async(self, prompt):
         return "id-merge-test"
 
-    async def _chat(self, system, user, max_tokens=100, **kwargs):
+    async def chat(self, system, user, max_tokens=100, **kwargs):
         return json.dumps(
             [
                 {
@@ -716,7 +716,7 @@ def test_llm_prompt_names_the_profile_keys():
     captured = {}
 
     class CaptureLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             captured["user"] = user
             return "[]"
 

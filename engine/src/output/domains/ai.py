@@ -143,7 +143,7 @@ async def propose_domain(
         "about, and specs contains ONLY values stated in the listing."
     )
     try:
-        response = await llm._chat(_SYSTEM, user, max_tokens=600, temperature=0.0)
+        response = await llm.chat(_SYSTEM, user, max_tokens=600, temperature=0.0)
     except Exception as exc:  # noqa: BLE001 - a failed proposal is not an error
         logger.debug("AI domain proposal call failed: %s", exc)
         return None

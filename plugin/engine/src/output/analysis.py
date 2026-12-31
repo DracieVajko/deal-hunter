@@ -307,7 +307,7 @@ class AnalysisMixin(_Host):
             '"notes": "one sentence"}\n\n'
             "Rules:\n" + "\n".join(rules)
         )
-        response = await self.llm._chat(
+        response = await self.llm.chat(
             system,
             user,
             max_tokens=3000,

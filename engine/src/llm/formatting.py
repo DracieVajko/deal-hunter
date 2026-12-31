@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import re
+from typing import Any
 
 
-def extract_json(raw: str):
-    """Best-effort JSON extraction from an LLM reply.
+def extract_json(raw: str) -> Any | None:
+    """Best-effort JSON extraction from an LLM reply. Returns None when no JSON can be parsed.
 
     Thinking models (Qwen 3, Nemotron, ...) emit a long reasoning trace
     before the answer.  The answer is almost always the *last* JSON value in

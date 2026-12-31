@@ -8,7 +8,10 @@ llm -> searcher coupling.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import Any, Protocol, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.searcher.pricing import PriceSignals
 
 
 class DealLike(Protocol):
@@ -34,6 +37,17 @@ class DealStrategy(Protocol):
         self, prompt: str, deals: Sequence[DealLike]
     ) -> list[DealLike] | None: ...
 
-    def price_signals(self, text: str, listed_price_eur: float, currency: str = "EUR") -> Any: ...
+    def price_signals(self, text: str, listed_price_eur: float, currency: str = "EUR") -> "PriceSignals": ...
 
     def validate_price(self, payload: dict, card_text: str) -> dict | None: ...
+
+class ChatClient(Protocol):
+    """Public chat contract shared by LLMClient and test doubles."""""
+
+    async def chat(
+        self, system: str, user: str, max_tokens: int = 400, temperature: float = 0.3
+    ) -> str: ...
+
+    async def chat_json(self, system: str, user: str, max_tokens: int = 400) -> Any | None: ...
+
+    async def extract_search_filters(self, prompt: str) -> dict: ...

@@ -391,7 +391,7 @@ def test_validate_deduplicates_keywords_after_folding():
 @pytest.mark.asyncio
 async def test_propose_domain_parses_a_model_reply():
     class FakeLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             return json.dumps(
                 {
                     "domain": "camera",
@@ -497,7 +497,7 @@ def test_proposal_that_misses_its_own_listing_is_discarded(tmp_path):
     """A draft that cannot name the listing that produced it is write-only."""
 
     class FakeLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             if "classify" in system:
                 return json.dumps(
                     {

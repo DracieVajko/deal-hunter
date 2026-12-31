@@ -2,6 +2,7 @@
 
 import logging
 from collections.abc import Sequence
+from typing import Any
 
 from src.config.models import AppConfig
 from src.domain.deal import Deal
@@ -90,7 +91,7 @@ class MockLLMClient:
         """Mock: return empty state description."""
         return ""
 
-    async def chat_json(self, system: str, user: str, max_tokens: int = 400) -> dict:
+    async def chat_json(self, system: str, user: str, max_tokens: int = 400) -> Any | None:
         """Mock: return empty JSON object."""
         return {}
 

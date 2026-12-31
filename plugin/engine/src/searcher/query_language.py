@@ -75,7 +75,7 @@ async def localise_query(
     target_name = _LANGUAGE_NAMES.get(target, target)
     user = f"Translate to {target_name}: {query}"
     try:
-        response = await llm._chat(_SYSTEM, user, max_tokens=80, temperature=0.0)
+        response = await llm.chat(_SYSTEM, user, max_tokens=80, temperature=0.0)
     except Exception as exc:  # noqa: BLE001 - the original query is a fine fallback
         logger.debug("Query translation to %s failed: %s", target, exc)
         return query

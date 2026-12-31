@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.searcher.pricing import PriceSignals
 
 from src.domain.brands import KNOWN_BRANDS
 from src.llm.protocols import DealLike
@@ -203,7 +206,7 @@ class SearcherDealStrategy:
             ),
         )
 
-    def price_signals(self, text: str, listed_price_eur: float, currency: str = "EUR") -> Any:
+    def price_signals(self, text: str, listed_price_eur: float, currency: str = "EUR") -> "PriceSignals":
         return extract_price_signals(text, listed_price_eur, currency)
 
     def validate_price(self, payload: dict, card_text: str) -> dict | None:

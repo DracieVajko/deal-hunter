@@ -80,7 +80,7 @@ class ReportMixin(_Host):
         )
         user = f"Request: {prompt or 'n/a'}\n\nDeals:\n{summary}"
         try:
-            raw = await self.llm._chat(system, user, max_tokens=200)
+            raw = await self.llm.chat(system, user, max_tokens=200)
             import json
             import re
             m = re.search(r"\{.*\}", raw, re.S)

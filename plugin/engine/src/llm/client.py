@@ -10,6 +10,7 @@ import time
 from collections.abc import Sequence
 
 import requests
+from typing import Any
 
 from src.domain.brands import KNOWN_BRANDS
 from src.llm import protocols
@@ -324,8 +325,8 @@ class LLMClient:
         """Public chat entry point used by agents and external callers."""
         return await self._chat(system, user, max_tokens, temperature)
 
-    async def chat_json(self, system: str, user: str, max_tokens: int = 400):
-        """Chat and parse a JSON object/list from the reply."""
+    async def chat_json(self, system: str, user: str, max_tokens: int = 400) -> Any | None:
+        """Chat and parse a JSON value from the reply. Returns None when unparseable."""
         raw = await self._chat(system, user, max_tokens)
         return extract_json(raw)
 

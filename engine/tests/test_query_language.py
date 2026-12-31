@@ -43,7 +43,7 @@ def test_protected_tokens_keep_models():
 @pytest.mark.asyncio
 async def test_translation_is_rejected_when_a_model_disappears():
     class BadLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             return "Fahrrad"
 
     result = await localise_query(BadLLM(), "Kellys Madman 10", "de", {})
@@ -53,7 +53,7 @@ async def test_translation_is_rejected_when_a_model_disappears():
 @pytest.mark.asyncio
 async def test_translation_is_used_when_models_survive():
     class GoodLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             return "Kellys Madman 10 Mountainbike"
 
     result = await localise_query(GoodLLM(), "Kellys Madman 10 bicykel", "de", {})
@@ -65,7 +65,7 @@ async def test_localise_query_caches_by_query_and_target():
     calls = []
 
     class CountingLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             calls.append((system, user))
             return "Fahrrad 26 Zoll"
 
@@ -81,7 +81,7 @@ async def test_same_query_other_target_is_translated_again():
     calls = []
 
     class CountingLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             calls.append(user)
             return "bicykl 26 palců"
 
@@ -97,7 +97,7 @@ async def test_translation_prompt_uses_the_language_name():
     captured = {}
 
     class CapturingLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             captured["user"] = user
             return "Fahrrad"
 
@@ -118,7 +118,7 @@ async def test_query_already_in_target_language_skips_translation():
     calls = []
 
     class NoCallLLM:
-        async def _chat(self, system, user, **kwargs):
+        async def chat(self, system, user, **kwargs):
             calls.append(user)
             return "someday"
 

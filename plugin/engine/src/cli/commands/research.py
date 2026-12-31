@@ -139,7 +139,7 @@ async def _find_replacement_async(
         typer.echo(f"  Site: {w['site_name']}  Price: {w['effective_price_eur']:.2f} EUR  Score: {w['score']}/100")
         for reason in w["reasons"][:5]:
             typer.echo(f"  - {reason}")
-    for ru in comparison.runner_ups:
+    for ru in comparison.runner_ups[: max(0, winners - 1)]:
         typer.echo(f"\nRunner-up #{ru['rank']}: {ru['title']}")
         typer.echo(f"  Site: {ru['site_name']}  Price: {ru['effective_price_eur']:.2f} EUR  Score: {ru['score']}/100")
         for reason in ru["reasons"][:3]:

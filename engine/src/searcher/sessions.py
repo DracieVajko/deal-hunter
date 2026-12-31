@@ -26,6 +26,13 @@ def _sessions_dir() -> Path:
 SESSION_DIR = _sessions_dir()
 
 
+def _active_sessions_dir() -> Path:
+    """Resolve the session folder at call time so DEAL_HUNTER_SESSIONS set
+    after import (e.g. by the bridge) takes effect."""
+    configured = os.environ.get("DEAL_HUNTER_SESSIONS", "").strip()
+    return Path(configured) if configured else SESSION_DIR
+
+
 _SITE_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 
 
@@ -39,7 +46,7 @@ def session_path(site_id: str) -> Path:
     site = (site_id or "").strip().lower()
     if not _SITE_ID.fullmatch(site):
         raise ValueError(f"Invalid site id: {site_id!r}")
-    return SESSION_DIR / f"{site}.json"
+    return _active_sessions_dir() / f"{site}.json"
 
 
 def save_cookies(site_id: str, cookies: list[dict]) -> Path:

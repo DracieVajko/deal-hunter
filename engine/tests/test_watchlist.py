@@ -68,3 +68,31 @@ async def test_check_prices_uses_the_searcher_and_records_the_sighting(tmp_path)
     assert len(checked) == 1 and checked[0]["price_eur"] == 80.0
     assert checked[0]["target_reached"] is True
     assert WatchlistManager(path=tmp_path / "watchlist.json").get_item("https://x/1").last_price_eur == 80.0
+
+
+@pytest.mark.asyncio
+async def test_check_prices_dispatches_notifications(tmp_path):
+    from src.domain.deal import Deal
+    from src.notifications.base import Alert
+
+    class FakeSearcher:
+        async def search(self, prompt, condition="any", category="any", **kwargs):
+            return [Deal(url="https://x/2", title="Item", price_eur=75.0, condition="used", site_name="bazos")]
+
+    class FakeNotifications:
+        channels = []
+        def __init__(self):
+            self.sent = []
+
+        async def send_alert(self, alert: Alert, channels=None):
+            self.sent.append(alert)
+            return True
+
+    manager = WatchlistManager(path=tmp_path / "watchlist.json")
+    manager.add_item("https://x/2", "Item", target_price_eur=100.0)
+    nm = FakeNotifications()
+    manager.notifications = nm
+    checked = await manager.check_prices(FakeSearcher(), None)
+    assert len(checked) == 1
+    assert len(nm.sent) == 1
+    assert "Target price reached" in nm.sent[0].title

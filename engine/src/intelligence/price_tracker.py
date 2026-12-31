@@ -265,15 +265,19 @@ class AlertRuleEngine:
             )
             alerts.append(alert)
 
+            delivered = True
             if self.notification_manager is not None:
                 try:
-                    await self.notification_manager.send_alert(
+                    delivered = await self.notification_manager.send_alert(
                         alert, channels=rule["channels"] or None
                     )
                 except Exception as exc:  # noqa: BLE001 - notification failure must not abort
+                    delivered = False
                     logger.warning("Alert delivery failed for %s: %s", url, exc)
 
-            # Record trigger time
-            self.storage.set_rule_last_triggered(url, now.isoformat())
+            if delivered:
+                self.storage.set_rule_last_triggered(url, now.isoformat())
+            else:
+                logger.warning("Alert not delivered for %s; keeping rule due", url)
 
         return alerts

@@ -153,3 +153,8 @@ def test_remove_session_uses_the_safe_slug(tmp_path, monkeypatch):
     (tmp_path / "ebay.json").write_text("[]", encoding="utf-8")
     assert sessions.remove_session("ebay") is True
     assert not (tmp_path / "ebay.json").exists()
+
+
+def test_session_path_honours_env_set_after_import(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEAL_HUNTER_SESSIONS", str(tmp_path))
+    assert sessions.session_path("ebay") == tmp_path / "ebay.json"

@@ -306,17 +306,39 @@ class WatchlistManager:
         return best_match
     
     async def _send_alert(self, item, deal, drop_pct: float):
-        """Send price drop alert."""
+        """Send price drop alert through the configured notification manager."""
         if not self.notifications:
             return
-        
-        # Would send via notification manager
-        logger.info(f"Price alert: {deal.title} dropped {drop_pct:.1f}%")
-    
+        from src.notifications.base import Alert
+
+        alert = Alert(
+            title=f"Price drop: {item.title}",
+            message=(
+                f"{deal.title} dropped {drop_pct:.1f}% to {deal.price_eur:.2f} EUR "
+                f"(target {item.target_price_eur:.2f} EUR) on {deal.site_name}"
+            ),
+            severity="info",
+            metadata={"url": item.url, "deal_url": deal.url, "drop_pct": drop_pct},
+        )
+        await self.notifications.send_alert(alert)
+
     async def _send_target_reached_alert(self, item, deal):
         """Send alert when target price reached."""
-        logger.info(f"Target price reached for {item.title}: {deal.price_eur}€")
-    
+        if not self.notifications:
+            return
+        from src.notifications.base import Alert
+
+        alert = Alert(
+            title=f"Target price reached: {item.title}",
+            message=(
+                f"{deal.title} is now {deal.price_eur:.2f} EUR "
+                f"(target {item.target_price_eur:.2f} EUR) on {deal.site_name}"
+            ),
+            severity="info",
+            metadata={"url": item.url, "deal_url": deal.url},
+        )
+        await self.notifications.send_alert(alert)
+
     def record_check(self, url: str, price: float | None, when: str | None = None):
         """Record one price check for a watched item.
 

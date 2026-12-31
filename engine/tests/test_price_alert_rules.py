@@ -159,3 +159,22 @@ def test_evaluate_rule_multiple_rules(tmp_path):
     assert len(alerts) == 1
     assert alerts[0].metadata["url"] == "https://bazos.sk/i/1"
     assert len(nm.sent) == 1
+
+
+def test_failed_delivery_does_not_consume_cooldown(tmp_path):
+    s = _make_storage(tmp_path)
+    s.save_price_alert_rule(
+        "https://bazos.sk/i/2", "Item", target_price_eur=150.0,
+    )
+    _save_sighting(s, "https://bazos.sk/i/2", 140.0)
+
+    class FailingNotifications:
+        channels = []
+
+        async def send_alert(self, alert, channels=None):
+            return False
+
+    engine = AlertRuleEngine(s, FailingNotifications())
+    alerts = asyncio.run(engine.evaluate_rules())
+    assert len(alerts) == 1
+    assert s.get_price_alert_rule("https://bazos.sk/i/2")["last_triggered"] is None

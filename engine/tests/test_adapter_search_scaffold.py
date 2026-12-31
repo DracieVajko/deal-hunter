@@ -79,3 +79,14 @@ async def test_search_knobs_reach_search_cards(cls, expected):
 
     assert captured["args"][1:] == ("pc", 5, None, "any", None)
     assert captured["kwargs"] == expected
+
+
+def test_build_price_quote_uses_eur_original_price_fallback():
+    from src.searcher.adapters.alza import AlzaAdapter
+    from src.searcher.pricing import PriceQuote
+
+    quote = AlzaAdapter().build_price_quote_from_card(
+        100.0, original_price=150.0, original_currency="EUR", card_text="Item 100 EUR"
+    )
+    assert isinstance(quote, PriceQuote)
+    assert quote.regular_price_eur == 150.0

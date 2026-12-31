@@ -38,9 +38,14 @@ class NotificationManager:
         self._seen[message] = now
         return True
 
-    async def send_alert(self, alert: Alert, channels: list[str] | None = None):
-        """Send alert through specified channels (or all if None)."""
+    async def send_alert(self, alert: Alert, channels: list[str] | None = None) -> bool:
+        """Send alert through specified channels (or all if None).
+
+        Returns True when at least one channel delivered the alert, or when no
+        channels are configured. False means delivery failed on every target.
+        """
         targets = channels or [c.name for c in self.channels]
+        delivered = not targets
         for channel in self.channels:
             if channel.name not in targets:
                 continue
@@ -50,12 +55,14 @@ class NotificationManager:
             try:
                 success = await channel.send(alert)
                 if success:
+                    delivered = True
                     channel._record_sent(alert.title)
                     logger.info(f"Alert sent via {channel.name}: {alert.title}")
                 else:
                     logger.warning(f"Failed to send alert via {channel.name}")
             except Exception as e:
                 logger.error(f"Error sending alert via {channel.name}: {e}")
+        return delivered
 
     def check_rules(self, context: dict) -> list[Alert]:
         """Evaluate alert rules against context and return triggered alerts."""

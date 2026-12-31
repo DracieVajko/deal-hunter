@@ -31,8 +31,9 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 
 from src.config import load_config  # noqa: E402
 from src.searcher.adapters import get_adapter  # noqa: E402
+from src.searcher import sessions as session_store  # noqa: E402
 
-SESSION_DIR = ROOT / "data" / "sessions"
+SESSION_DIR = session_store.SESSION_DIR
 
 # Where a human has to sign in. Anything not listed uses the site root, which
 # is enough for sites that only set cookies on first visit.
@@ -64,7 +65,8 @@ def site_base_url(site: str) -> str:
 
 
 def session_file(site: str) -> Path:
-    return SESSION_DIR / f"{site}.json"
+    """Resolve the session file via the shared session store (honours DEAL_HUNTER_SESSIONS)."""
+    return SESSION_DIR / session_store.session_path(site).name
 
 
 def login_sites() -> list[str]:

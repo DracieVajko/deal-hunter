@@ -69,35 +69,41 @@ def trends(
     format: str = typer.Option("table", "--format", "-f", help="Output format: table, json"),
 ):
     """Show price trends for a category or all categories."""
+    if format not in ("table", "json"):
+        typer.echo(f"Error: unknown format '{format}' (allowed: table, json)", err=True)
+        raise typer.Exit(1)
+    import json
+
     config = load_config()
     storage = StorageManager(config.storage.db_path)
     analyzer = TrendsAnalyzer(storage)
-    
+
     if category:
         result = analyzer.analyze_category(category, days)
+        if format == "json":
+            typer.echo(json.dumps(result, ensure_ascii=False, indent=2, default=str))
+            return
         if "error" in result:
             typer.echo(f"Error: {result['error']}")
             return
-        
         if result.get("trend") == "insufficient_data":
             typer.echo(f"Insufficient data for {category} (need more price history)")
             return
-        
         _print_top_movers(result.get("details") or [], title=f"Top movers in {category}")
     else:
         all_trends = analyzer.get_all_category_trends(days)
-        
-        typer.echo(f"\n📊 Market Trends (last {days} days)")
+        if format == "json":
+            typer.echo(json.dumps(all_trends, ensure_ascii=False, indent=2, default=str))
+            return
+        typer.echo(f"\n?? Market Trends (last {days} days)")
         typer.echo("=" * 60)
-        
         for cat, trend_data in sorted(all_trends.items()):
             if trend_data.get("trend") == "insufficient_data":
                 continue
-            emoji_for_trend = {"dropping": "📉", "rising": "📈", "stable": "➡️", "volatile": "📊"}.get(trend_data["trend"], "❓")
-            typer.echo(f"\n{trend_data['trend'].upper()} {trend_data['trend']} {emoji_for_trend} — {cat.title()}")
+            emoji_for_trend = {"dropping": "??", "rising": "??", "stable": "??", "volatile": "??"}.get(trend_data["trend"], "?")
+            typer.echo(f"\n{trend_data['trend'].upper()} {trend_data['trend']} {emoji_for_trend} - {cat.title()}")
             typer.echo(f"  Avg change: {trend_data['avg_change_pct']:+.1f}% | Volatility: {trend_data['avg_volatility']:.1%} | Products: {trend_data['products_tracked']}")
-            typer.echo(f"  📉 Dropping: {trend_data['dropping_count']} | 📈 Rising: {trend_data['rising_count']} | ➡️ Stable: {trend_data['stable_count']}")
-
+            typer.echo(f"  ?? Dropping: {trend_data['dropping_count']} | ?? Rising: {trend_data['rising_count']} | ?? Stable: {trend_data['stable_count']}")
 
 # Watchlist commands
 watchlist_app = typer.Typer(help="Manage watchlist and price alerts")

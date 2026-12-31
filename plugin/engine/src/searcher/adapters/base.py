@@ -1,7 +1,7 @@
 import logging
 from abc import ABC, abstractmethod
 from functools import wraps
-from typing import ClassVar, Literal
+from typing import TYPE_CHECKING, ClassVar, Literal
 
 from playwright.async_api import ElementHandle, Page
 from playwright.async_api import Error as PlaywrightError
@@ -11,6 +11,9 @@ from src.domain.deal import Deal
 from src.searcher.currency import merge_rates, parse_price_detail
 from src.searcher.filters import SearchFilters
 from src.searcher.site_profiles import SiteProfile
+
+if TYPE_CHECKING:
+    from src.searcher.pricing import PriceQuote
 
 # Re-exported for the documented adapter plugin contract:
 # adapters import ``Deal`` from here.
@@ -272,15 +275,25 @@ class BaseAdapter(ABC):
         original_price: float | None = None,
         original_currency: str = "EUR",
         card_text: str = "",
-    ):
+    ) -> "PriceQuote":
         """Build a PriceQuote from the card's extracted data.
 
         Uses deterministic regex extraction (extract_price_signals) to detect
-        shipping, bundles, price ranges, promos, etc. from the card text.
+        shipping, bundles, price ranges, promos, etc. from the card text. When
+        the signals did not find a regular price and *original_price* is an EUR
+        amount above the listed price, use it as the regular price.
         """
         from src.searcher.pricing import build_price_quote, extract_price_signals
 
         signals = extract_price_signals(card_text, price_eur, original_currency, rates=self.rates)
+        regular_price_eur = signals.regular_price_eur
+        if (
+            regular_price_eur is None
+            and original_price is not None
+            and original_currency.upper() == "EUR"
+            and original_price > price_eur
+        ):
+            regular_price_eur = original_price
         return build_price_quote(
             price_eur,
             kind=signals.kind,
@@ -288,7 +301,7 @@ class BaseAdapter(ABC):
             bundle=signals.bundle,
             price_from=signals.price_from,
             price_max_eur=signals.price_max_eur,
-            regular_price_eur=signals.regular_price_eur,
+            regular_price_eur=regular_price_eur,
             evidence=signals.evidence,
             source="regex",
             confidence=signals.confidence,
